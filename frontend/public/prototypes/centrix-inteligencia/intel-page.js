@@ -187,21 +187,23 @@ function resultCard(s, vis) {
   const base = IE.applyFilters(D.operations, s.gf);
   let left = '', right = '';
   if (hero) {
-    const k = IE.kpi(D, 'final', s.cur, s.prev), a = D.metric('final', s.cur), series = IE.subSeries(D, 'final', base, s.range);
+    const k = IE.kpi(D, 'final', s.cur, s.prev), a = D.metric('final', s.cur), closed = closeFor('final', IE.subSeries(D, 'final', base, s.range));
     const body = k.value == null
       ? '<p class="no-data">Ainda não há entrega final realizada neste recorte.</p>'
-      : `<b class="hero-number">${k.value}%</b><div class="hero-var">${k.small ? smallTag(k.n) : variationChip(k)}</div><p class="base-line">${a.good} de ${a.eligible.length} entregas realizadas · ${s.cur.length - a.eligible.length} ainda em curso</p>${miniBars('final', series)}`;
+      : `<b class="hero-number">${k.value}%</b><div class="hero-var">${k.small ? smallTag(k.n) : variationChip(k)}</div><p class="base-line">${a.good} de ${a.eligible.length} entregas realizadas · ${s.cur.length - a.eligible.length} ainda em curso</p>${closed.series.bars.length ? miniBars('final', closed.series) : ''}${partialNote('final', closed.partial)}`;
     left = `<div class="lvl1-hero" id="bloco-destaque"><div class="card-top"><h2 id="t-destaque">Entrega final no prazo</h2>${kpiHowButton('final', 'hero')}</div><p class="card-sub">Entregas recebidas pelo cliente (fábrica ou armazém final) até a data em que você precisava da carga.</p>${body}${kpiHowBody('final', s.gf, 'hero')}</div>`;
   }
   if (fun) {
     const f = IE.funnel(D, s.cur);
+    const partials = [];
     const rows = f.steps.map(st => {
-      const k = IE.kpi(D, st.key, s.cur, s.prev), series = IE.subSeries(D, st.key, base, s.range);
+      const k = IE.kpi(D, st.key, s.cur, s.prev), closed = closeFor(st.key, IE.subSeries(D, st.key, base, s.range)), series = closed.series;
+      partials.push({ key: st.key, partial: closed.partial });
       const name = st.key === 'port' ? 'Chegada ao destino<small>porto ou aeroporto de descarga</small>' : st.label;
       const baseTxt = st.base ? `${st.good ?? 0} de ${st.base}${st.key === 'final' ? ' realizadas' : ' elegíveis'}` : 'sem registro neste recorte';
-      return `<li><div class="fn-name"><span>${name}</span><small>${baseTxt}</small></div><div class="funnel-track" aria-hidden="true"><span style="width:${st.rate || 0}%"></span></div><b class="fn-pct">${st.rate == null ? '<small>sem dado</small>' : st.rate + '%'}</b><span class="fn-var">${variationPts(k)}</span>${miniBars(st.key, series, { compact: true })}${kpiHowButton(st.key)}${kpiHowBody(st.key, s.gf)}</li>`;
+      return `<li><div class="fn-name"><span>${name}</span><small>${baseTxt}</small></div><div class="funnel-track" aria-hidden="true"><span style="width:${st.rate || 0}%"></span></div><b class="fn-pct">${st.rate == null ? '<small>sem dado</small>' : st.rate + '%'}</b><span class="fn-var">${variationPts(k)}</span>${series.bars.length ? miniBars(st.key, series, { compact: true }) : ''}${kpiHowButton(st.key)}${kpiHowBody(st.key, s.gf)}</li>`;
     }).join('');
-    right = `<div class="lvl1-funnel" id="bloco-funil"><h2 id="t-funil">Onde o prazo se perde</h2><p class="card-sub">A mesma carteira em três momentos: quanto chega no prazo a cada etapa.</p><ol class="funnel">${rows}</ol><p class="mb-legend funnel-legend">Minigráficos: ${esc(IE.subSeries(D, 'ready', base, s.range).legend)}, dentro do período. Passe o mouse numa barra para ver a base.</p><p class="insight-line accent">${f.drop ? `A maior queda é de <strong>${f.drop.from}</strong> para <strong>${f.drop.to}</strong>: −${f.drop.points} pontos.` : 'Nenhuma queda de prazo entre as etapas neste recorte.'}</p></div>`;
+    right = `<div class="lvl1-funnel" id="bloco-funil"><h2 id="t-funil">Onde o prazo se perde</h2><p class="card-sub">A mesma carteira em três momentos: quanto chega no prazo a cada etapa.</p><ol class="funnel">${rows}</ol>${funnelPartialNote(partials)}<p class="mb-legend funnel-legend">Minigráficos: ${esc(IE.subSeries(D, 'ready', base, s.range).legend)}, dentro do período. Passe o mouse numa barra para ver a base.</p><p class="insight-line accent">${f.drop ? `A maior queda é de <strong>${f.drop.from}</strong> para <strong>${f.drop.to}</strong>: −${f.drop.points} pontos.` : 'Nenhuma queda de prazo entre as etapas neste recorte.'}</p></div>`;
   }
   // A3: o nível 1 é UM bloco, com UM "Ver detalhe" no canto inferior direito.
   return `<section class="card lvl1${hero && fun ? '' : ' single'}" aria-label="O resultado e onde ele se perde">${left}${right}${detailLink('resultado')}</section>`;
@@ -219,25 +221,45 @@ function freightModalPick(modal, s, slot = 'card') {
   const opts = IE.freightModals(D, s.cur);
   return `<label class="modal-pick"><span>Modal</span><select id="freight-modal-${slot}" data-freight-modal aria-label="Modal do ${slot === 'card' ? 'frete contratado' : 'gráfico Frete por mês'}">${opts.map(o => `<option value="${esc(o.value)}" ${o.value === modal ? 'selected' : ''} ${!o.count && o.value !== modal ? 'disabled' : ''}>${esc(o.label)} (${o.count})</option>`).join('')}</select></label>`;
 }
-/* Mês em curso fora das barras de frete (revisão do PR #39): a mesma nota no
-   gráfico "Frete por mês" e no minigráfico do card Frete contratado. */
-function partialFreightNote(p) {
+/* Mês em curso fora das barras (revisão do PR #39, estendida em 08/12/2026): a
+   mesma nota no gráfico "Frete por mês" e nos minigráficos de Frete contratado,
+   Entrega final no prazo e Embarques no recorte. Só muda o que "até agora" conta. */
+const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+const PARTIAL_SO_FAR = {
+  freight: (p) => (p.value == null ? 'nenhum frete contratado' : `${money(p.value)} em ${plural(p.base, 'embarque', 'embarques')}`),
+  final: (p) => (p.value == null ? 'nenhuma entrega final realizada' : `${p.good} de ${plural(p.base, 'entrega', 'entregas')} no prazo (${p.value}%)`),
+  count: (p) => (p.n ? plural(p.n, 'embarque', 'embarques') : 'nenhum embarque'),
+};
+/* Funil: UMA nota para as três linhas pequenas, com o "até agora" de cada etapa. */
+const FUNNEL_SO_FAR = { ready: ['Prontidão', 'prontidão confirmada'], port: ['Chegada ao destino', 'chegada realizada'], final: ['Entrega final', 'entrega final realizada'] };
+function funnelPartialNote(partials) {
+  const list = partials.filter((x) => x.partial);
+  if (!list.length) return '';
+  const p = list[0].partial, monthName = MONTH_NAMES[Number(p.ym.slice(5, 7)) - 1];
+  const soFar = list.map(({ key, partial: q }) => {
+    const [label, none] = FUNNEL_SO_FAR[key];
+    return `${label}, ${q.value == null ? `nenhuma ${none}` : `${q.good} de ${q.base} no prazo`}`;
+  }).join('; ');
+  return `<p class="chart-caption partial-note"><b>${monthName} ainda está em curso</b> (até ${fullDate(p.until).slice(0, 5)}): fica fora dos minigráficos até o mês fechar, para não parecer queda. Até agora: ${soFar}.</p>`;
+}
+function partialNote(key, p) {
   if (!p) return '';
   const monthName = MONTH_NAMES[Number(p.ym.slice(5, 7)) - 1];
-  return `<p class="chart-caption partial-note"><b>${monthName} ainda está em curso</b> (até ${fullDate(p.until).slice(0, 5)}): ${p.value == null ? 'nenhum frete contratado' : `${money(p.value)} em ${p.base} ${p.base === 1 ? 'embarque' : 'embarques'}`} até agora. Fica fora do gráfico até o mês fechar, para não parecer queda.</p>`;
+  return `<p class="chart-caption partial-note"><b>${monthName} ainda está em curso</b> (até ${fullDate(p.until).slice(0, 5)}): ${PARTIAL_SO_FAR[key](p)} até agora. Fica fora do gráfico até o mês fechar, para não parecer queda.</p>`;
 }
+const closeFor = (key, raw) => IE.closeKpiSeries(key, raw, D.cutoff);
 function supportCard(key, s, cardId) {
   const modal = key === 'freight' ? IE.freightModal(D, s.cur, params.get('fmodal')) : null;
   const only = ops => (modal ? IE.byModal(D, ops, modal) : ops);
   const cur = only(s.cur), prev = only(s.prev);
   const k = IE.kpi(D, key, cur, prev), raw = IE.subSeries(D, key, only(IE.applyFilters(D.operations, s.gf)), s.range);
-  const closed = key === 'freight' ? IE.closeSeries(raw, D.cutoff) : { series: raw, partial: null }, series = closed.series;
+  const closed = closeFor(key, raw), series = closed.series;
   const a = key === 'count' ? null : D.metric(key, cur);
   const baseTxt = key === 'count' ? `${s.cur.length} de ${s.all.length} no período` : `${a.eligible.length} de ${cur.length} com valor · ${esc(modal)}`;
   const value = key === 'freight' && !cur.length ? `<p class="no-data">Nenhum embarque ${esc(modal)} neste recorte.</p>`
     : k.value == null ? '<p class="no-data">Sem frete contratado neste recorte.</p>' : `<b class="support-number">${kpiValue(key, k)}</b><div>${k.small ? smallTag(k.n) : variationChip(k)}</div>`;
   const pick = key === 'freight' ? freightModalPick(modal, s, 'card') : '';
-  return `<article class="card support" id="bloco-${cardId}" aria-labelledby="t-${cardId}"><div class="support-main"><div class="card-top"><h2 id="t-${cardId}">${KPI_NAMES[key]}</h2>${kpiHowButton(key)}</div>${pick}${value}${key === 'freight' && !cur.length ? '' : `<p class="base-line">${baseTxt}</p>`}</div>${k.value == null ? '' : (series.bars.length ? miniBars(key, series) : '') + partialFreightNote(closed.partial)}${kpiHowBody(key, s.gf)}${detailLink(cardId)}</article>`;
+  return `<article class="card support" id="bloco-${cardId}" aria-labelledby="t-${cardId}"><div class="support-main"><div class="card-top"><h2 id="t-${cardId}">${KPI_NAMES[key]}</h2>${kpiHowButton(key)}</div>${pick}${value}${key === 'freight' && !cur.length ? '' : `<p class="base-line">${baseTxt}</p>`}</div>${k.value == null ? '' : (series.bars.length ? miniBars(key, series) : '') + partialNote(key, closed.partial)}${kpiHowBody(key, s.gf)}${detailLink(cardId)}</article>`;
 }
 /* TRÂNSITO TOTAL POR ETAPA (07/12/2026). Sequência horizontal com o tempo médio
    de cada etapa, da PO à entrega final, e o total no fim = soma das médias
@@ -286,9 +308,9 @@ function evolutionBlock(s, vis) {
   let c2 = '';
   if (frete) {
     const modal = IE.freightModal(D, s.cur, params.get('fmodal')), fm = IE.closedMonths(D, 'freight', IE.byModal(D, base, modal), s.range.end, D.cutoff);
-    const partialNote = partialFreightNote(fm.partial);
+    const partialNoteHtml = partialNote('freight', fm.partial);
     const chart = fm.series.some(m => m.value != null) ? barChart(fm.series, null) : `<p class="no-data">Nenhum frete ${esc(modal)} nos últimos meses fechados.</p>`;
-    c2 = `<div class="chart-card"><div class="chart-head"><h3>Frete por mês</h3>${freightModalPick(modal, s, 'grafico')}</div>${chart}${partialNote}<p class="chart-caption">Frete internacional contratado (USD) do modal ${esc(modal)}, por mês do compromisso de prontidão, só meses fechados. Exclui taxas e trecho terrestre.</p></div>`;
+    c2 = `<div class="chart-card"><div class="chart-head"><h3>Frete por mês</h3>${freightModalPick(modal, s, 'grafico')}</div>${chart}${partialNoteHtml}<p class="chart-caption">Frete internacional contratado (USD) do modal ${esc(modal)}, por mês do compromisso de prontidão, só meses fechados. Exclui taxas e trecho terrestre.</p></div>`;
   }
   return `<details class="fold evo" id="bloco-graficos" ${foldAttrs('evo')}><summary><h2 id="t-graficos">Evolução</h2><span class="fold-toggle" aria-hidden="true"></span></summary><div class="charts${prazo && frete ? '' : ' single'}">${c1}${c2}</div></details>`;
 }

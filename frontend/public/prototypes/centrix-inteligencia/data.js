@@ -57,12 +57,20 @@ const D_BASE = (() => {
       : supplier==='east' ? (month<=5 ? (h%3?2:0) : month<=7 ? (h%4===0?1:0) : 0)
       : supplier==='yang' ? (h%4===0?2:0)
       : supplier==='lig' ? (h%5===0?4:0) : supplier==='hud' ? (h%5===1?3:0) : (h%7===0?1:0);
-    const transitExtra = agent==='beta' ? (month>=7 ? 3+h%3 : h%4===0?2:0) : agent==='gamma' ? (readyPlan<'2026-06-01'&&h%6===0?2:0) : agent==='delta' ? (h%7===0?1:0) : (h%9===0?1:0);
-    // Congestionamento em Santos que segurou um lote só (prontidão prevista de 01 a
-    // 10/07/2026): "Chegada → entrega final" vira a etapa de maior variação sem
-    // derrubar a entrega final no prazo da Visão geral.
-    const santosJam = (route==='shanghai'||route==='genova'||route==='newyork') && readyPlan>='2026-07-01' && readyPlan<='2026-07-10' ? 11 : 0;
-    const portExtra = (route==='shanghai'||route==='genova' ? (month===8 ? 2+h%2 : h%8===0?1:0) : route==='newyork' ? (month>=8?1:0) : 0) + santosJam;
+    const baseTransitExtra = agent==='beta' ? (month>=7 ? 3+h%3 : h%4===0?2:0) : agent==='gamma' ? (readyPlan<'2026-06-01'&&h%6===0?2:0) : agent==='delta' ? (h%7===0?1:0) : (h%9===0?1:0);
+    // Carga rolada para o navio seguinte (08/12/2026): quem JÁ atrasava no trânsito
+    // marítimo em junho e julho perde mais 12 dias, fora de Hamburgo → Itajaí. Só
+    // aumenta o atraso de quem já estava atrasado, então nenhum embarque muda de
+    // "no prazo" para "atrasado" (Entrega final e Destaques ficam como estavam) e
+    // "Embarque → chegada ao destino" vira, com margem, a maior variação, o mesmo
+    // trecho da maior queda do funil. Junho e julho, e não agosto: esses embarques
+    // continuam chegando e entregando antes do corte.
+    const rolled = baseTransitExtra>0 && route!=='hamburgo' && transitPlans[route]>10 && readyPlan>='2026-06-01' && readyPlan<='2026-07-31' ? 12 : 0;
+    const transitExtra = baseTransitExtra + rolled;
+    // Sem lote de congestionamento no porto (retirado em 08/12/2026): o prazo se
+    // perde no trânsito internacional (Beta a partir de julho), e é esse trecho
+    // que "Onde o prazo se perde" e "Trânsito total por etapa" apontam juntos.
+    const portExtra = route==='shanghai'||route==='genova' ? (month===8 ? 2+h%2 : h%8===0?1:0) : route==='newyork' ? (month>=8?1:0) : 0;
     const variant = route==='ningbo' && i%3===0 ? 'conexao' : 'direto';
     const transitPlan = transitPlans[route];
     const actualReady = add(readyPlan,readyDelay||0), collect=add(actualReady,2), depart=add(collect,4), arrive=add(depart,transitPlan+transitExtra),gate=add(arrive,3+portExtra), final=add(gate,2);
