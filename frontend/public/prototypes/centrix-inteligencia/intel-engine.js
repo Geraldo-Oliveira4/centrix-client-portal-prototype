@@ -444,29 +444,51 @@
   /**
    * DESTAQUES DO PERÍODO: melhor rota, agente de carga e exportador do recorte.
    * Critério: maior % de entrega final no prazo (comparado pela fração exata,
-   * não pelo percentual arredondado); empate: menor frete médio; depois mais
-   * embarques e o nome, para o resultado nunca depender da ordem dos dados. Só
-   * concorre quem tem HIGHLIGHT_MIN_SHIPMENTS embarques no recorte E ao menos uma
-   * entrega final realizada (sem entrega não há percentual). Ninguém atinge o
-   * mínimo: `null`, e o cartão diz "Poucos embarques para destacar".
+   * não pelo percentual arredondado); empate: MAIS ENTREGAS REALIZADAS (a base
+   * maior sustenta melhor o mesmo percentual); depois o nome, para o resultado
+   * nunca depender da ordem dos dados. Só concorre quem tem
+   * HIGHLIGHT_MIN_DELIVERIES entregas finais realizadas no recorte (não
+   * embarques: sem entrega não há percentual). Ninguém atinge o mínimo: `null`,
+   * e o cartão diz "Poucos embarques para destacar". (Revisão do PR #39: antes
+   * eram 3 embarques e o desempate era o menor frete médio.)
    */
-  const HIGHLIGHT_MIN_SHIPMENTS = 3;
+  const HIGHLIGHT_MIN_DELIVERIES = 3;
   const HIGHLIGHT_DIMS = [['rota', 'Melhor rota'], ['ag', 'Melhor agente de carga'], ['exp', 'Melhor exportador']];
   function highlight(D, ops, dim) {
-    const rows = ranking(D, ops, dim).filter((r) => r.n >= HIGHLIGHT_MIN_SHIPMENTS && r.final.eligible.length > 0);
+    const rows = ranking(D, ops, dim).filter((r) => r.final.eligible.length >= HIGHLIGHT_MIN_DELIVERIES);
     rows.sort((a, b) => (b.final.good * a.final.eligible.length - a.final.good * b.final.eligible.length)
-      || ((a.freightAvg ?? Infinity) - (b.freightAvg ?? Infinity) || 0)
-      || b.n - a.n || a.name.localeCompare(b.name, 'pt-BR'));
+      || b.final.eligible.length - a.final.eligible.length
+      || a.name.localeCompare(b.name, 'pt-BR'));
     const w = rows[0];
-    return w ? { id: w.id, name: w.name, n: w.n, rate: w.final.rate, good: w.final.good, base: w.final.eligible.length, freightAvg: w.freightAvg } : null;
+    return w ? { id: w.id, name: w.name, n: w.n, rate: w.final.rate, good: w.final.good, base: w.final.eligible.length } : null;
   }
   function highlights(D, ops) {
     return HIGHLIGHT_DIMS.map(([dim, title]) => ({ dim, title, winner: highlight(D, ops, dim) }));
   }
+  /**
+   * FRETE POR MÊS SÓ COM MÊS FECHADO (revisão do PR #39). Um mês ainda em curso
+   * tem só parte dos embarques e, no gráfico, leria como queda que não existe.
+   * A regra é a de mês fechado da tela (`calendarMonth`): o mês está fechado
+   * quando o corte já passou do último dia dele. O mês do fim do período, se
+   * ainda aberto, sai das barras e volta à parte, como `partial`, para a tela
+   * dizer o valor até agora sem desenhá-lo como barra.
+   */
+  function closedMonths(D, key, ops, endDate, cutoff, months = 6) {
+    const ym = endDate.slice(0, 7), [y, m] = ym.split('-').map(Number);
+    const monthEnd = `${ym}-${String(lastDayOf(y, m - 1)).padStart(2, '0')}`;
+    if (monthEnd <= cutoff) return { series: monthly(D, key, ops, endDate, months), partial: null };
+    const prevEnd = fromDay(toDay(`${ym}-01`) - 1);
+    const group = ops.filter((o) => o.readyPlan.slice(0, 7) === ym), base = baseOf(D, key, group);
+    return {
+      series: monthly(D, key, ops, prevEnd, months),
+      partial: { ym, label: MONTHS_FULL[m - 1], until: endDate < cutoff ? endDate : cutoff, n: group.length, base, value: base ? valueOf(D, key, group) : null },
+    };
+  }
+
   /** "92% das entregas no prazo · 14 embarques". */
   const highlightText = (w) => `${w.rate}% das entregas no prazo · ${w.n} ${w.n === 1 ? 'embarque' : 'embarques'}`;
 
-  const api = { modalOf, freightModals, freightModal, byModal, TRANSIT_STAGES, transitStages, daysOne, HIGHLIGHT_MIN_SHIPMENTS, HIGHLIGHT_DIMS, highlight, highlights, highlightText, FILTERS, MIN_SAMPLE, calendarMonth, subSeries, barText, DESTINATION_HINT, readFilters, writeFilters, activeCount, matches, applyFilters, options, filterOptions, selectAllValues, clearFilter, periodStrip, kpiDefinition, viewSummary, reportContext, previousRange, inRange, comparisonCaption, kpi, monthly, funnel, stageDelays, ranking, questions, commitments, valueOf };
+  const api = { closedMonths, modalOf, freightModals, freightModal, byModal, TRANSIT_STAGES, transitStages, daysOne, HIGHLIGHT_MIN_DELIVERIES, HIGHLIGHT_DIMS, highlight, highlights, highlightText, FILTERS, MIN_SAMPLE, calendarMonth, subSeries, barText, DESTINATION_HINT, readFilters, writeFilters, activeCount, matches, applyFilters, options, filterOptions, selectAllValues, clearFilter, periodStrip, kpiDefinition, viewSummary, reportContext, previousRange, inRange, comparisonCaption, kpi, monthly, funnel, stageDelays, ranking, questions, commitments, valueOf };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.IntelEngine = api;
 })(typeof window !== 'undefined' ? window : globalThis);

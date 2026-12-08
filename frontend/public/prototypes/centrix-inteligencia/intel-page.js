@@ -213,9 +213,11 @@ function resultCard(s, vis) {
    embarques no recorte (IntelEngine.freightModal); a escolha fica na URL
    (`fmodal`), sem nova navegação. Não há filtro global de modal: o seletor roda
    dentro do recorte dos filtros globais, então não tem o que contradizer. */
-function freightModalPick(modal, s) {
+/* Um seletor por lugar (card e gráfico "Frete por mês"), os dois lendo e
+   escrevendo o MESMO `fmodal`: trocar num troca no outro. */
+function freightModalPick(modal, s, slot = 'card') {
   const opts = IE.freightModals(D, s.cur);
-  return `<label class="modal-pick"><span>Modal</span><select id="freight-modal" aria-label="Modal do frete contratado">${opts.map(o => `<option value="${esc(o.value)}" ${o.value === modal ? 'selected' : ''} ${!o.count && o.value !== modal ? 'disabled' : ''}>${esc(o.label)} (${o.count})</option>`).join('')}</select></label>`;
+  return `<label class="modal-pick"><span>Modal</span><select id="freight-modal-${slot}" data-freight-modal aria-label="Modal do ${slot === 'card' ? 'frete contratado' : 'gráfico Frete por mês'}">${opts.map(o => `<option value="${esc(o.value)}" ${o.value === modal ? 'selected' : ''} ${!o.count && o.value !== modal ? 'disabled' : ''}>${esc(o.label)} (${o.count})</option>`).join('')}</select></label>`;
 }
 function supportCard(key, s, cardId) {
   const modal = key === 'freight' ? IE.freightModal(D, s.cur, params.get('fmodal')) : null;
@@ -226,7 +228,7 @@ function supportCard(key, s, cardId) {
   const baseTxt = key === 'count' ? `${s.cur.length} de ${s.all.length} no período` : `${a.eligible.length} de ${cur.length} com valor · ${esc(modal)}`;
   const value = key === 'freight' && !cur.length ? `<p class="no-data">Nenhum embarque ${esc(modal)} neste recorte.</p>`
     : k.value == null ? '<p class="no-data">Sem frete contratado neste recorte.</p>' : `<b class="support-number">${kpiValue(key, k)}</b><div>${k.small ? smallTag(k.n) : variationChip(k)}</div>`;
-  const pick = key === 'freight' ? freightModalPick(modal, s) : '';
+  const pick = key === 'freight' ? freightModalPick(modal, s, 'card') : '';
   return `<article class="card support" id="bloco-${cardId}" aria-labelledby="t-${cardId}"><div class="support-main"><div class="card-top"><h2 id="t-${cardId}">${KPI_NAMES[key]}</h2>${kpiHowButton(key)}</div>${pick}${value}${key === 'freight' && !cur.length ? '' : `<p class="base-line">${baseTxt}</p>`}</div>${k.value == null ? '' : miniBars(key, series)}${kpiHowBody(key, s.gf)}${detailLink(cardId)}</article>`;
 }
 /* TRÂNSITO TOTAL POR ETAPA (07/12/2026). Sequência horizontal com o tempo médio
@@ -249,19 +251,19 @@ function transitBlock(s) {
 }
 /* DESTAQUES DO PERÍODO (07/12/2026). Três cartões: melhor rota, agente de carga
    e exportador do recorte (IntelEngine.highlights: maior % de entrega final no
-   prazo, empate pelo menor frete médio, mínimo de HIGHLIGHT_MIN_SHIPMENTS
-   embarques). "Ver detalhes" usa a mesma navegação dos outros links da tela:
+   prazo, empate por mais entregas realizadas, mínimo de
+   HIGHLIGHT_MIN_DELIVERIES entregas realizadas). "Ver detalhes" usa a mesma navegação dos outros links da tela:
    `url()` preserva período e filtros e abre a ficha no submódulo. */
 const HIGHLIGHT_TAB = { rota: 'rotas', ag: 'agentes', exp: 'exportadores' };
 function highlightsBlock(s) {
   const cards = IE.highlights(D, s.cur).map(h => {
     const w = h.winner;
     const body = w
-      ? `<p class="hl-name">${esc(w.name)}</p><p class="hl-why">${esc(IE.highlightText(w))}</p><small>${w.good} de ${w.base} entregas realizadas${w.freightAvg == null ? '' : ` · frete médio ${money(w.freightAvg)}`}</small><p class="detail-row"><a class="detail-link" href="${esc(url('executivo', { aba: HIGHLIGHT_TAB[h.dim], sel: w.id, de: null }))}">Ver detalhes<span class="sr-only"> de ${esc(w.name)}</span> <span aria-hidden="true">→</span></a></p>`
+      ? `<p class="hl-name">${esc(w.name)}</p><p class="hl-why">${esc(IE.highlightText(w))}</p><small>${w.good} de ${w.base} entregas realizadas no prazo</small><p class="detail-row"><a class="detail-link" href="${esc(url('executivo', { aba: HIGHLIGHT_TAB[h.dim], sel: w.id, de: null }))}">Ver detalhes<span class="sr-only"> de ${esc(w.name)}</span> <span aria-hidden="true">→</span></a></p>`
       : '<p class="hl-none">Poucos embarques para destacar</p>';
     return `<article class="hl-card" aria-labelledby="hl-${h.dim}"><h3 id="hl-${h.dim}">${h.title}</h3>${body}</article>`;
   }).join('');
-  return `<section class="card highlights" id="bloco-destaques" aria-labelledby="t-destaques"><h2 id="t-destaques">Destaques do período</h2><p class="card-sub">Maior percentual de entrega final no prazo; no empate, o menor frete médio. Só concorre quem tem ${IE.HIGHLIGHT_MIN_SHIPMENTS} ou mais embarques no recorte.</p><div class="hl-grid">${cards}</div></section>`;
+  return `<section class="card highlights" id="bloco-destaques" aria-labelledby="t-destaques"><h2 id="t-destaques">Destaques do período</h2><p class="card-sub">Maior percentual de entrega final no prazo; no empate, mais entregas realizadas. Só concorre quem tem ${IE.HIGHLIGHT_MIN_DELIVERIES} ou mais entregas realizadas no recorte.</p><div class="hl-grid">${cards}</div></section>`;
 }
 /* NÍVEL 3: evolução, recolhível e aberta por padrão. */
 function evolutionBlock(s, vis) {
@@ -270,7 +272,17 @@ function evolutionBlock(s, vis) {
   const base = IE.applyFilters(D.operations, s.gf);
   const keys = [['ready', 'Prontidão', 's1'], ['port', 'Chegada ao destino', 's2'], ['final', 'Entrega final', 's3']];
   const c1 = prazo ? `<div class="chart-card"><h3>Prazo por etapa · últimos 6 meses</h3>${lineChart(keys.map(([k]) => IE.monthly(D, k, base, s.range.end)), keys)}<p class="chart-caption">Percentual no prazo em cada etapa, por mês do compromisso de prontidão. Meses recentes ainda têm cargas em curso.</p></div>` : '';
-  const c2 = frete ? `<div class="chart-card"><h3>Frete por mês</h3>${barChart(IE.monthly(D, 'freight', base, s.range.end), D.cutoff.slice(0, 7))}<p class="chart-caption">Frete internacional contratado (USD) por mês do compromisso de prontidão. Exclui taxas e trecho terrestre.</p></div>` : '';
+  /* Frete por mês (revisão do PR #39): o MESMO modal do card de frete, e só
+     meses fechados nas barras (IntelEngine.closedMonths). O mês em curso sai
+     do gráfico e aparece por extenso abaixo dele, para não ler como queda. */
+  let c2 = '';
+  if (frete) {
+    const modal = IE.freightModal(D, s.cur, params.get('fmodal')), fm = IE.closedMonths(D, 'freight', IE.byModal(D, base, modal), s.range.end, D.cutoff);
+    const p = fm.partial, monthName = p ? MONTH_NAMES[Number(p.ym.slice(5, 7)) - 1] : '';
+    const partialNote = p ? `<p class="chart-caption partial-note"><b>${monthName} ainda está em curso</b> (até ${fullDate(p.until).slice(0, 5)}): ${p.value == null ? 'nenhum frete contratado' : `${money(p.value)} em ${p.base} ${p.base === 1 ? 'embarque' : 'embarques'}`} até agora. Fica fora do gráfico até o mês fechar, para não parecer queda.</p>` : '';
+    const chart = fm.series.some(m => m.value != null) ? barChart(fm.series, null) : `<p class="no-data">Nenhum frete ${esc(modal)} nos últimos meses fechados.</p>`;
+    c2 = `<div class="chart-card"><div class="chart-head"><h3>Frete por mês</h3>${freightModalPick(modal, s, 'grafico')}</div>${chart}${partialNote}<p class="chart-caption">Frete internacional contratado (USD) do modal ${esc(modal)}, por mês do compromisso de prontidão, só meses fechados. Exclui taxas e trecho terrestre.</p></div>`;
+  }
   return `<details class="fold evo" id="bloco-graficos" ${foldAttrs('evo')}><summary><h2 id="t-graficos">Evolução</h2><span class="fold-toggle" aria-hidden="true"></span></summary><div class="charts${prazo && frete ? '' : ' single'}">${c1}${c2}</div></details>`;
 }
 /* NÍVEL 4: detalhe por trecho. Cinco trechos em sequência; sem desvio em cinza,
@@ -1195,7 +1207,7 @@ document.addEventListener('keydown', e => {
 document.getElementById('drawer').addEventListener('close', () => { const d = document.getElementById('drawer'); if (d.open) return; d.classList.remove('entity-sheet', 'adjust-sheet'); d.innerHTML = ''; adjustDraft = null; if (!document.getElementById('intel-onb')?.open) persDraft = null; stripSelection(); });
 document.addEventListener('change', e => {
   const t = e.target;
-  if (t.id === 'freight-modal') { setSimQuiet({ fmodal: t.value || null }); render(); document.getElementById('freight-modal')?.focus(); return; }
+  if (t.dataset && 'freightModal' in t.dataset) { const id = t.id; setSimQuiet({ fmodal: t.value || null }); render(); document.getElementById(id)?.focus(); return; }
   if (t.id === 'sim-route') { setSimParam({ srota: t.value || null }); return; }
   if (t.dataset && t.dataset.simProm) { const m = IS.readTask(D, params).promised, n = Number(t.value); if (Number.isInteger(n) && n >= 1 && n <= 365) m[t.dataset.simProm] = n; else delete m[t.dataset.simProm]; setSimParam({ sprom: IS.writePromised(m) }); return; }
   if (t.id === 'sim-source') { setSimParam({ sfonte: t.value === IS.DEFAULT_SOURCE ? null : t.value }); return; }

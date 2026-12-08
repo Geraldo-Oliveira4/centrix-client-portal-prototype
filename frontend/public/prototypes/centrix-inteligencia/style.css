@@ -915,3 +915,5 @@ table.compare .sort-button{line-height:1.3;min-width:84px}
 @media(max-width:900px){.highlights .hl-grid{grid-template-columns:1fr}}
 .report-contents{margin:6px 0 0;padding-left:20px;font-size:14px;line-height:1.6;color:var(--ink-2)}
 .report-contents ul{padding-left:18px}
+.chart-head{display:flex;align-items:center;justify-content:space-between;gap:8px 16px;flex-wrap:wrap}
+.partial-note b{font-weight:600;color:var(--ink)}

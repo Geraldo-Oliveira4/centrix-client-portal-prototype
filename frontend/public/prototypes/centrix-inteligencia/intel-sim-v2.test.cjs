@@ -162,7 +162,7 @@ test('perna nacional sem base: não entra, e o resultado é sobre a chegada ao d
 test('consistência: mediana e N do Simulador ("Meus embarques") = os das fichas, sobre os mesmos embarques', () => {
   const ops = S.inWindow(D.operations, 'tudo', D.cutoff);
   for (const rt of D.routes) {
-    const r = S.plan(D, ops, { ...S.readTask(D, new URLSearchParams(`srota=${rt.id}&sfonte=meus`), D.cutoff), window: 'tudo' }, D.cutoff);
+    const r = S.plan(D, ops, { ...S.readTask(D, new URLSearchParams(`srota=${rt.id}&smodal=${S.modalOfRoute(D, rt.id)}&sfonte=meus`), D.cutoff), window: 'tudo' }, D.cutoff);
     const fichas = T.routeAgents(D, ops, rt.id);
     for (const p of fichas) {
       const a = r.agents.find((x) => x.agent === p.agent);
@@ -181,7 +181,7 @@ test('reconciliação: a base de cada agente soma a base da rota, nas duas fonte
   }
 });
 test('a referência agregada não toca a fixture das outras subabas', () => {
-  assert.equal(D.operations.length, 79);
+  assert.equal(D.operations.length, 88);
   assert.ok(R.samples.length > 200);
   assert.ok(R.samples.every((x) => !('supplier' in x) && !('po' in x)), 'anônima: sem exportador nem PO');
   const ids = new Set(D.operations.map((o) => o.id));

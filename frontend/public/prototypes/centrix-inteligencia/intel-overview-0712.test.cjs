@@ -12,9 +12,10 @@ const num = (txt) => Number(txt.replace(',', '.'));
 
 // ------------------------------------------------------------------ modal ---
 test('modal: as opções saem dos dados (rotas da fixture), nunca de lista fixa', () => {
-  const expected = [...new Set(D.routes.map((r) => `${r.mode} ${/LCL/.test(r.equipment) ? 'LCL' : 'FCL'}`))].sort((a, b) => a.localeCompare(b, 'pt-BR'));
+  const expected = [...new Set(D.routes.map((r) => (r.mode === 'Marítimo' ? `${r.mode} ${/LCL/.test(r.equipment) ? 'LCL' : 'FCL'}` : r.mode)))].sort((a, b) => a.localeCompare(b, 'pt-BR'));
   assert.deepEqual(E.freightModals(D, cur).map((o) => o.value), expected);
-  assert.deepEqual(expected, ['Marítimo FCL', 'Marítimo LCL'], 'a fixture de hoje só tem marítimo');
+  assert.deepEqual(expected, ['Aéreo', 'Marítimo FCL', 'Marítimo LCL'], 'a fixture tem aéreo, FCL e LCL');
+  assert.ok(E.freightModals(D, cur).every((o) => o.count > 0), 'os três têm embarques no recorte padrão');
 });
 test('modal: o padrão é o de mais embarques no recorte, calculado', () => {
   const opts = E.freightModals(D, cur);
@@ -22,10 +23,12 @@ test('modal: o padrão é o de mais embarques no recorte, calculado', () => {
   assert.equal(E.freightModal(D, cur, null), top);
   const lclOnly = E.applyFilters(cur, { rota: ['hamburgo'] });
   assert.equal(E.freightModal(D, lclOnly, null), 'Marítimo LCL', 'com o recorte só em LCL, o padrão muda junto');
+  assert.equal(E.freightModal(D, E.applyFilters(cur, { rota: ['jfk'] }), null), 'Aéreo');
 });
 test('modal: a escolha da URL vale quando existe nos dados; lixo cai no padrão', () => {
   assert.equal(E.freightModal(D, cur, 'Marítimo LCL'), 'Marítimo LCL');
-  assert.equal(E.freightModal(D, cur, 'Aéreo'), E.freightModal(D, cur, null));
+  assert.equal(E.freightModal(D, cur, 'Aéreo'), 'Aéreo');
+  assert.equal(E.freightModal(D, cur, 'Rodoviário'), E.freightModal(D, cur, null), 'modal que não existe nos dados cai no padrão');
   assert.equal(E.freightModal(D, [], null), null, 'sem embarque não há modal padrão');
 });
 test('modal: frete de modais diferentes nunca vira um número só', () => {
@@ -37,6 +40,34 @@ test('modal: frete de modais diferentes nunca vira um número só', () => {
     assert.equal(only.length, o.count);
     assert.ok(only.every((op) => E.modalOf(D, op) === o.value));
   }
+});
+
+// ------------------------------------------------- frete por mês (fechado) ---
+test('frete por mês: só meses fechados; o mês em curso sai das barras e volta à parte', () => {
+  const r = E.closedMonths(D, 'freight', D.operations, D.cutoff, D.cutoff);
+  assert.equal(r.series.length, 6);
+  assert.equal(r.series.at(-1).ym, '2026-08', 'setembro (corte em 13/09) não é barra');
+  assert.ok(!r.series.some((m) => m.ym === D.cutoff.slice(0, 7)));
+  assert.equal(r.partial.ym, '2026-09');
+  assert.equal(r.partial.until, D.cutoff);
+  assert.equal(r.partial.value, D.metric('freight', D.operations.filter((o) => o.readyPlan.slice(0, 7) === '2026-09')).total);
+});
+test('frete por mês: período que termina num mês fechado não tem parcial', () => {
+  const r = E.closedMonths(D, 'freight', D.operations, '2026-08-31', D.cutoff);
+  assert.equal(r.partial, null);
+  assert.equal(r.series.at(-1).ym, '2026-08');
+  assert.deepEqual(r.series, E.monthly(D, 'freight', D.operations, '2026-08-31'));
+});
+test('frete por mês: a regra de mês fechado acompanha o relógio da demonstração', () => {
+  const S = D.shift('2026-12-31');   // último dia do mês: dezembro está fechado
+  assert.equal(E.closedMonths(D, 'freight', S.operations, S.cutoff, S.cutoff).partial, null);
+  const T = D.shift('2026-12-07');
+  assert.equal(E.closedMonths(D, 'freight', T.operations, T.cutoff, T.cutoff).partial.ym, '2026-12');
+});
+test('frete por mês: recortado pelo modal, nunca mistura', () => {
+  const all = E.closedMonths(D, 'freight', D.operations, D.cutoff, D.cutoff).series;
+  const parts = E.freightModals(D, D.operations).map((o) => E.closedMonths(D, 'freight', E.byModal(D, D.operations, o.value), D.cutoff, D.cutoff).series);
+  all.forEach((m, i) => assert.equal(parts.reduce((a, p) => a + (p[i].value || 0), 0), m.value || 0, m.ym));
 });
 
 // ----------------------------------------------------- trânsito por etapa ---
@@ -91,44 +122,42 @@ test('trânsito: respeita os filtros (outro exportador, outra média)', () => {
 // ---------------------------------------------------------------- destaques ---
 // Embarques sintéticos: só os campos que o critério lê (rota, agente,
 // exportador, entrega final e previsto, frete). Mesmo D da fixture.
-const op = (route, agent, supplier, onTime, freight, extra = {}) => ({ id: `T-${Math.random()}`, route, agent, supplier, final: '2026-08-10', finalPlan: onTime ? '2026-08-10' : '2026-08-05', freight, items: [{ sku: 'EC-240' }], ...extra });
+let seq = 0;
+const op = (route, agent, supplier, onTime, freight, extra = {}) => ({ id: `T-${seq++}`, route, agent, supplier, final: '2026-08-10', finalPlan: onTime ? '2026-08-10' : '2026-08-05', freight, items: [{ sku: 'EC-240' }], ...extra });
+const many = (n, ...args) => Array.from({ length: n }, () => op(...args));
 test('destaques: maior % de entrega final no prazo vence', () => {
   const ops = [op('ningbo', 'alpha', 'east', true, 3000), op('ningbo', 'alpha', 'east', true, 3000), op('ningbo', 'alpha', 'east', false, 3000),
-    op('genova', 'beta', 'lig', true, 3000), op('genova', 'beta', 'lig', true, 3000), op('genova', 'beta', 'lig', true, 3000)];
+    ...many(3, 'genova', 'beta', 'lig', true, 3000)];
   const h = Object.fromEntries(E.highlights(D, ops).map((x) => [x.dim, x.winner]));
   assert.equal(h.rota.id, 'genova');
   assert.equal(h.ag.id, 'beta');
   assert.equal(h.exp.id, 'lig');
   assert.equal(E.highlightText(h.rota), '100% das entregas no prazo · 3 embarques');
 });
-test('destaques: empate no percentual, vence o menor frete médio', () => {
-  const ops = [...[1, 2, 3].map(() => op('ningbo', 'alpha', 'east', true, 3200)), ...[1, 2, 3].map(() => op('genova', 'beta', 'lig', true, 2600))];
+test('destaques: empate no percentual, vence quem tem MAIS ENTREGAS realizadas (não o frete)', () => {
+  // Gênova: 3 de 3, frete barato. Ningbo: 5 de 5, frete caro. Ningbo vence.
+  const ops = [...many(3, 'genova', 'beta', 'lig', true, 1000), ...many(5, 'ningbo', 'alpha', 'east', true, 9000)];
   const h = Object.fromEntries(E.highlights(D, ops).map((x) => [x.dim, x.winner]));
-  assert.equal(h.rota.id, 'genova');
-  assert.equal(h.ag.id, 'beta');
-  assert.equal(h.exp.id, 'lig');
+  assert.equal(h.rota.id, 'ningbo');
+  assert.equal(h.ag.id, 'alpha');
+  assert.equal(h.exp.id, 'east');
 });
-test('destaques: o frete só desempata; percentual maior vence mesmo com frete mais caro', () => {
-  // 2 de 3 (67%) com frete 5x mais caro contra 3 de 5 (60%) com frete barato.
-  const ops = [op('ningbo', 'alpha', 'east', true, 5000), op('ningbo', 'alpha', 'east', true, 5000), op('ningbo', 'alpha', 'east', false, 5000),
-    op('genova', 'beta', 'lig', true, 1000), op('genova', 'beta', 'lig', true, 1000), op('genova', 'beta', 'lig', true, 1000), op('genova', 'beta', 'lig', false, 1000), op('genova', 'beta', 'lig', false, 1000)];
-  assert.equal(E.highlight(D, ops, 'rota').id, 'ningbo');
+test('destaques: mesma fração com bases diferentes é empate (2 de 4 = 3 de 6), e a base maior decide', () => {
+  const ops = [...many(2, 'ningbo', 'alpha', 'east', true, 1000), ...many(2, 'ningbo', 'alpha', 'east', false, 1000),
+    ...many(3, 'genova', 'beta', 'lig', true, 4000), ...many(3, 'genova', 'beta', 'lig', false, 4000)];
+  assert.equal(E.highlight(D, ops, 'rota').id, 'genova');
 });
-test('destaques: mesma fração com bases diferentes é empate (2 de 4 = 3 de 6), e o frete decide', () => {
-  const ops = [op('ningbo', 'alpha', 'east', true, 1000), op('ningbo', 'alpha', 'east', true, 1000), op('ningbo', 'alpha', 'east', false, 1000), op('ningbo', 'alpha', 'east', false, 1000),
-    ...[true, true, true, false, false, false].map((ok) => op('genova', 'beta', 'lig', ok, 4000))];
-  assert.equal(E.highlight(D, ops, 'rota').id, 'ningbo');
+test('destaques: percentual maior vence mesmo com menos entregas', () => {
+  const ops = [...many(3, 'genova', 'beta', 'lig', true, 1000), ...many(9, 'ningbo', 'alpha', 'east', true, 1000), op('ningbo', 'alpha', 'east', false, 1000)];
+  assert.equal(E.highlight(D, ops, 'rota').id, 'genova', '3 de 3 vence 9 de 10');
 });
-test('destaques: amostra mínima de HIGHLIGHT_MIN_SHIPMENTS embarques', () => {
-  assert.equal(E.HIGHLIGHT_MIN_SHIPMENTS, 3);
-  const ops = [op('genova', 'beta', 'lig', true, 1000), op('genova', 'beta', 'lig', true, 1000),
-    op('ningbo', 'alpha', 'east', true, 3000), op('ningbo', 'alpha', 'east', false, 3000), op('ningbo', 'alpha', 'east', false, 3000)];
-  assert.equal(E.highlight(D, ops, 'rota').id, 'ningbo', 'Gênova (100%, 2 embarques) não concorre');
-  assert.equal(E.highlight(D, ops.slice(0, 2), 'rota'), null, 'ninguém com 3: "Poucos embarques para destacar"');
-});
-test('destaques: sem entrega final realizada não há percentual e não concorre', () => {
-  const ops = [1, 2, 3].map(() => op('ningbo', 'alpha', 'east', true, 3000, { final: null }));
-  assert.equal(E.highlight(D, ops, 'rota'), null);
+test('destaques: amostra mínima de HIGHLIGHT_MIN_DELIVERIES entregas REALIZADAS, não embarques', () => {
+  assert.equal(E.HIGHLIGHT_MIN_DELIVERIES, 3);
+  // Gênova tem 5 embarques mas só 2 entregas: não concorre.
+  const ops = [...many(2, 'genova', 'beta', 'lig', true, 1000), ...many(3, 'genova', 'beta', 'lig', true, 1000, { final: null }),
+    op('ningbo', 'alpha', 'east', true, 3000), ...many(2, 'ningbo', 'alpha', 'east', false, 3000)];
+  assert.equal(E.highlight(D, ops, 'rota').id, 'ningbo', 'Gênova (2 entregas em 5 embarques) fica fora');
+  assert.equal(E.highlight(D, ops.slice(0, 5), 'rota'), null, 'ninguém com 3 entregas: "Poucos embarques para destacar"');
 });
 test('destaques: seguem os filtros, inclusive o SKU (do item)', () => {
   const sku = E.applyFilters(D.operations, { sku: ['YP-115'] });
@@ -137,12 +166,18 @@ test('destaques: seguem os filtros, inclusive o SKU (do item)', () => {
     const field = { rota: 'route', ag: 'agent', exp: 'supplier' }[h.dim];
     assert.ok(sku.some((o) => o[field] === h.winner.id), `${h.dim} vem do recorte do SKU`);
   }
-  const exp = E.highlights(D, sku).find((h) => h.dim === 'exp').winner;
-  assert.equal(exp.id, 'yang', 'o SKU YP-115 é só da Yangtze');
+  assert.equal(E.highlights(D, sku).find((h) => h.dim === 'exp').winner.id, 'yang', 'o SKU YP-115 é só da Yangtze');
   const all = Object.fromEntries(E.highlights(D, D.operations).map((h) => [h.dim, h.winner && h.winner.id]));
   const ofSku = Object.fromEntries(E.highlights(D, E.applyFilters(D.operations, { sku: ['HP-410'] })).map((h) => [h.dim, h.winner && h.winner.id]));
   assert.notDeepEqual(ofSku, all, 'filtrar um SKU muda os destaques');
 });
 test('destaques: três cartões, sempre na mesma ordem', () => {
   assert.deepEqual(E.highlights(D, cur).map((h) => h.title), ['Melhor rota', 'Melhor agente de carga', 'Melhor exportador']);
+});
+
+test('fixture: no recorte padrão, a maior variação é a chegada → entrega final, perto de +3 dias', () => {
+  const t = E.transitStages(D, cur);
+  assert.equal(t.worst && t.worst.id, 'last');
+  const dev = t.stages.find((x) => x.id === 'last').deviation;
+  assert.ok(dev >= 2.5 && dev <= 3.5, `desvio ${dev}`);
 });

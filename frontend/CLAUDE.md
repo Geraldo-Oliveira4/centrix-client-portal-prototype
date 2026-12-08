@@ -1725,9 +1725,17 @@ telas React antigas.
 
 - **Frete por modal**: o card "Frete contratado" tem seletor de modal, e valor,
   variação, base e minigráfico são SÓ do modal escolhido (`freightModal`,
-  `byModal`). O modal sai da rota (modo + equipamento), nunca de lista fixa: hoje
-  a fixture só tem Marítimo FCL e LCL. Padrão = o de mais embarques no recorte;
-  a escolha fica em `fmodal` na URL. Não há filtro global de modal.
+  `byModal`). O modal sai da rota (modo + equipamento), nunca de lista fixa: a
+  fixture tem Marítimo FCL, Marítimo LCL e Aéreo (rotas fictícias `jfk` e
+  `hamair` → Viracopos, agentes já existentes). Padrão = o de mais embarques no
+  recorte; a escolha fica em `fmodal` na URL e vale para o card E para o gráfico
+  "Frete por mês" (os dois seletores escrevem o mesmo parâmetro): frete de modais
+  diferentes nunca vira o mesmo número. Não há filtro global de modal.
+- **Mês corrente fora do gráfico de frete** (`closedMonths`): só entram meses
+  fechados (último dia ≤ corte). O mês em curso sai da série e vira nota
+  "[Mês] ainda está em curso (até dd/mm)", com o valor parcial — mês incompleto
+  não pode parecer queda. O minigráfico do card Frete contratado não segue essa
+  regra (é "por mês, dentro do período").
 - **Trânsito total por etapa** (card `transito_etapas`, tema Prazo): cinco
   médias, da PO à entrega final, com uma casa decimal, e o total é a soma das
   médias JÁ ARREDONDADAS (em décimos inteiros): a tela sempre fecha a conta. A
@@ -1735,9 +1743,16 @@ telas React antigas.
   produção fictício por exportador). A etapa que mais passa do previsto ganha o
   destaque do funil (`insight-line accent`).
 - **Destaques do período** (card `destaques`, tema Prazo): melhor rota, agente e
-  exportador por % de entrega final no prazo (fração exata), empate pelo menor
-  frete médio, mínimo `HIGHLIGHT_MIN_SHIPMENTS` = 3. Entra em "Preparar
+  exportador por % de entrega final no prazo (fração exata), empate por MAIS
+  ENTREGAS REALIZADAS. Só concorre quem tem `HIGHLIGHT_MIN_DELIVERIES` = 3
+  entregas realizadas no recorte (entregas, não embarques: embarque sem entrega
+  não tem percentual). O critério aparece escrito no bloco. Entra em "Preparar
   relatório" (`reportContents`).
+- **Dado de demonstração do trânsito**: `data.js` soma 3–4 dias de
+  congestionamento no porto de destino para embarques marítimos com prontidão
+  prevista de junho a agosto, para "Chegada → entrega final" ficar ~+3 dias no
+  recorte de 90 dias e o destaque de maior variação aparecer na demo. Travado em
+  `intel-overview-0712.test.cjs`.
 - **Card novo nasce ligado** mesmo para quem já salvou uma escolha:
   `intel-personalize.js` grava os cards conhecidos em
   `centrix:inteligencia:cards-conhecidos`, ao lado do formato da Home, que segue
