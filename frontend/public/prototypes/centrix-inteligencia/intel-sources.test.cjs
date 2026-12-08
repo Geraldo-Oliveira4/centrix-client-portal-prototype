@@ -6,7 +6,8 @@ const S = require('./intel-sources.js');
 
 // D1 a D5 (17/11/2026): textos de "Como é calculado" validados com o time e a
 // fonte de cada métrica num mapa único.
-const D1 = 'Entrega final no prazo = entregas ao cliente realizadas até a data prevista de entrega ÷ entregas realizadas que tinham data prevista. A entrega é a recebida pelo cliente (fábrica ou armazém final), não a chegada ao porto.';
+// 07/12/2026: o texto de ajuda da Entrega final, exatamente como validado.
+const D1 = 'Compara a data de entrega final com a data em que você precisava da carga, informada na cotação. Quando essa data não foi informada, usamos a data prevista da cotação fechada, calculada pela plataforma.';
 const D2 = 'Chegada ao destino no prazo = chegadas realizadas até a data prevista de chegada ÷ chegadas realizadas com data prevista. Considera o porto ou aeroporto de descarga.';
 
 test('D1 e D2: as fórmulas validadas, palavra por palavra', () => {

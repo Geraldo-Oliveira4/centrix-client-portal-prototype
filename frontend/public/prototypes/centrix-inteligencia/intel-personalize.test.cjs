@@ -12,14 +12,15 @@ const broken = { getItem() { throw new Error('bloqueado'); }, setItem() { throw 
 test('temas e cards do combinado, nada chamado Preço', () => {
   assert.deepEqual(P.THEMES.map(([, l]) => l), ['Prazo', 'Custo', 'Volume']);
   const by = (t) => P.CARDS.filter((c) => c.theme === t).map((c) => c.label);
-  assert.deepEqual(by('prazo'), ['Entrega final no prazo', 'Onde o prazo se perde', 'Evolução do prazo por etapa', 'Onde os tempos excedem o previsto']);
+  assert.deepEqual(by('prazo'), ['Entrega final no prazo', 'Onde o prazo se perde', 'Trânsito total por etapa', 'Destaques do período', 'Evolução do prazo por etapa', 'Onde os tempos excedem o previsto']);
   assert.deepEqual(by('custo'), ['Frete contratado', 'Evolução do frete']);
   assert.deepEqual(by('volume'), ['Embarques no recorte']);
   assert.ok(![...P.THEMES.map(([, l]) => l), ...P.CARDS.map((c) => c.label + c.desc)].some((t) => /pre[çc]o/i.test(t)));
 });
 
 test('padrão: tudo ligado, na ordem da hierarquia', () => {
-  assert.deepEqual(P.visibleCards(P.defaults()), ['entrega_final', 'funil', 'frete', 'embarques', 'evolucao_prazo', 'evolucao_frete', 'trechos']);
+  assert.deepEqual(P.visibleCards(P.defaults()), ['entrega_final', 'funil', 'transito_etapas', 'frete', 'embarques', 'destaques', 'evolucao_prazo', 'evolucao_frete', 'trechos']);
+  assert.ok(['entrega_final', 'funil', 'frete', 'embarques', 'evolucao_prazo', 'evolucao_frete', 'trechos'].every((id) => P.visibleCards(P.defaults()).includes(id)));
   assert.ok(P.isDefault(P.defaults()));
 });
 
@@ -38,7 +39,7 @@ test('desligar um tema desliga os cards dele e só eles', () => {
 test('religar um tema traz os cards dele ligados e preserva os outros', () => {
   let s = P.setCard(P.defaults(), 'evolucao_frete', false);
   s = P.toggleTheme(P.toggleTheme(s, 'prazo'), 'prazo');
-  assert.deepEqual(s.enabled_cards, ['entrega_final', 'funil', 'frete', 'embarques', 'evolucao_prazo', 'trechos']);
+  assert.deepEqual(s.enabled_cards, ['entrega_final', 'funil', 'transito_etapas', 'frete', 'embarques', 'destaques', 'evolucao_prazo', 'trechos']);
 });
 
 test('card de tema não escolhido não liga', () => {
@@ -63,7 +64,7 @@ test('cardStates diz por que cada card está desligado', () => {
   let s = P.toggleTheme(P.defaults(), 'custo');
   s = P.setCard(s, 'funil', false);
   const by = Object.fromEntries(P.cardStates(s).map((c) => [c.id, c.off]));
-  assert.deepEqual(by, { entrega_final: null, funil: 'card', frete: 'theme', embarques: null, evolucao_prazo: null, evolucao_frete: 'theme', trechos: null });
+  assert.deepEqual(by, { entrega_final: null, funil: 'card', transito_etapas: null, frete: 'theme', embarques: null, destaques: null, evolucao_prazo: null, evolucao_frete: 'theme', trechos: null });
 });
 test('ativar pelo esmaecido: tema volta inteiro; card volta sozinho', () => {
   const off = P.toggleTheme(P.defaults(), 'custo');
@@ -131,9 +132,26 @@ test('"Ver detalhe": cada destino faz sentido pelo nome do bloco', () => {
 // B5 (17/11/2026): o último passo da introdução diz o que foi escolhido.
 test('resumo da escolha na introdução', () => {
   const pv = P.toggleTheme(P.defaults(), 'custo');
-  assert.equal(P.choiceSummary(pv, false), 'Você escolheu: Prazo e Volume (5 cartões)');
-  assert.equal(P.choiceSummary(P.defaults(), false), 'Você escolheu: Prazo, Custo e Volume (7 cartões)');
+  assert.equal(P.choiceSummary(pv, false), 'Você escolheu: Prazo e Volume (7 cartões)');
+  assert.equal(P.choiceSummary(P.defaults(), false), 'Você escolheu: Prazo, Custo e Volume (9 cartões)');
   assert.equal(P.choiceSummary(P.setCard(P.toggleTheme(P.toggleTheme(P.defaults(), 'prazo'), 'custo'), 'embarques', true), false), 'Você escolheu: Volume (1 cartão)');
   assert.equal(P.choiceSummary(P.defaults(), true), 'Você manteve a visão padrão');
   assert.equal(P.choiceSummary(pv, true), 'Você manteve a sua visão atual');
+});
+
+// 07/12/2026: os dois cards novos (Trânsito total por etapa e Destaques do
+// período) nascem LIGADOS também para quem salvou uma escolha antes deles.
+test('card novo entra ligado numa escolha salva antes dele existir', () => {
+  const old = { themes: ['prazo', 'custo', 'volume'], enabled_cards: ['entrega_final', 'funil', 'frete', 'embarques', 'evolucao_prazo', 'evolucao_frete'] };
+  const st = memory({ [P.STORE_KEY]: JSON.stringify(old) });
+  const s = P.load(st);
+  assert.ok(s.enabled_cards.includes('transito_etapas') && s.enabled_cards.includes('destaques'));
+  assert.ok(!s.enabled_cards.includes('trechos'), 'o que a pessoa desligou continua desligado');
+});
+test('card novo de tema desligado não liga; desligado depois de salvo continua desligado', () => {
+  const noPrazo = memory({ [P.STORE_KEY]: JSON.stringify({ themes: ['custo'], enabled_cards: ['frete'] }) });
+  assert.deepEqual(P.load(noPrazo).enabled_cards, ['frete']);
+  const st = memory();
+  P.save(st, P.setCard(P.defaults(), 'destaques', false));
+  assert.ok(!P.load(st).enabled_cards.includes('destaques'));
 });

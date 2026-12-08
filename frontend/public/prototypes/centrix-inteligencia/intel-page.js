@@ -191,7 +191,7 @@ function resultCard(s, vis) {
     const body = k.value == null
       ? '<p class="no-data">Ainda não há entrega final realizada neste recorte.</p>'
       : `<b class="hero-number">${k.value}%</b><div class="hero-var">${k.small ? smallTag(k.n) : variationChip(k)}</div><p class="base-line">${a.good} de ${a.eligible.length} entregas realizadas · ${s.cur.length - a.eligible.length} ainda em curso</p>${miniBars('final', series)}`;
-    left = `<div class="lvl1-hero" id="bloco-destaque"><div class="card-top"><h2 id="t-destaque">Entrega final no prazo</h2>${kpiHowButton('final', 'hero')}</div><p class="card-sub">Entregas recebidas pelo cliente (fábrica ou armazém final) até a data prevista de entrega, entre as realizadas que tinham data prevista.</p>${body}${kpiHowBody('final', s.gf, 'hero')}</div>`;
+    left = `<div class="lvl1-hero" id="bloco-destaque"><div class="card-top"><h2 id="t-destaque">Entrega final no prazo</h2>${kpiHowButton('final', 'hero')}</div><p class="card-sub">Entregas recebidas pelo cliente (fábrica ou armazém final) até a data em que você precisava da carga.</p>${body}${kpiHowBody('final', s.gf, 'hero')}</div>`;
   }
   if (fun) {
     const f = IE.funnel(D, s.cur);
@@ -206,13 +206,62 @@ function resultCard(s, vis) {
   // A3: o nível 1 é UM bloco, com UM "Ver detalhe" no canto inferior direito.
   return `<section class="card lvl1${hero && fun ? '' : ' single'}" aria-label="O resultado e onde ele se perde">${left}${right}${detailLink('resultado')}</section>`;
 }
-/* NÍVEL 2: apoio. Frete contratado e Embarques no recorte, lado a lado. */
+/* NÍVEL 2: apoio. Frete contratado e Embarques no recorte, lado a lado.
+   FRETE POR MODAL (07/12/2026): o card de frete tem um seletor de modal e TUDO
+   nele (valor, variação, base e minigráfico) é do modal escolhido, para frete de
+   modais diferentes nunca virar um número só. O padrão é o modal com mais
+   embarques no recorte (IntelEngine.freightModal); a escolha fica na URL
+   (`fmodal`), sem nova navegação. Não há filtro global de modal: o seletor roda
+   dentro do recorte dos filtros globais, então não tem o que contradizer. */
+function freightModalPick(modal, s) {
+  const opts = IE.freightModals(D, s.cur);
+  return `<label class="modal-pick"><span>Modal</span><select id="freight-modal" aria-label="Modal do frete contratado">${opts.map(o => `<option value="${esc(o.value)}" ${o.value === modal ? 'selected' : ''} ${!o.count && o.value !== modal ? 'disabled' : ''}>${esc(o.label)} (${o.count})</option>`).join('')}</select></label>`;
+}
 function supportCard(key, s, cardId) {
-  const k = IE.kpi(D, key, s.cur, s.prev), series = IE.subSeries(D, key, IE.applyFilters(D.operations, s.gf), s.range);
-  const a = key === 'count' ? null : D.metric(key, s.cur);
-  const baseTxt = key === 'count' ? `${s.cur.length} de ${s.all.length} no período` : `${a.eligible.length} de ${s.cur.length} com valor`;
-  const value = k.value == null ? '<p class="no-data">Sem frete contratado neste recorte.</p>' : `<b class="support-number">${kpiValue(key, k)}</b><div>${k.small ? smallTag(k.n) : variationChip(k)}</div>`;
-  return `<article class="card support" id="bloco-${cardId}" aria-labelledby="t-${cardId}"><div class="support-main"><div class="card-top"><h2 id="t-${cardId}">${KPI_NAMES[key]}</h2>${kpiHowButton(key)}</div>${value}<p class="base-line">${baseTxt}</p></div>${k.value == null ? '' : miniBars(key, series)}${kpiHowBody(key, s.gf)}${detailLink(cardId)}</article>`;
+  const modal = key === 'freight' ? IE.freightModal(D, s.cur, params.get('fmodal')) : null;
+  const only = ops => (modal ? IE.byModal(D, ops, modal) : ops);
+  const cur = only(s.cur), prev = only(s.prev);
+  const k = IE.kpi(D, key, cur, prev), series = IE.subSeries(D, key, only(IE.applyFilters(D.operations, s.gf)), s.range);
+  const a = key === 'count' ? null : D.metric(key, cur);
+  const baseTxt = key === 'count' ? `${s.cur.length} de ${s.all.length} no período` : `${a.eligible.length} de ${cur.length} com valor · ${esc(modal)}`;
+  const value = key === 'freight' && !cur.length ? `<p class="no-data">Nenhum embarque ${esc(modal)} neste recorte.</p>`
+    : k.value == null ? '<p class="no-data">Sem frete contratado neste recorte.</p>' : `<b class="support-number">${kpiValue(key, k)}</b><div>${k.small ? smallTag(k.n) : variationChip(k)}</div>`;
+  const pick = key === 'freight' ? freightModalPick(modal, s) : '';
+  return `<article class="card support" id="bloco-${cardId}" aria-labelledby="t-${cardId}"><div class="support-main"><div class="card-top"><h2 id="t-${cardId}">${KPI_NAMES[key]}</h2>${kpiHowButton(key)}</div>${pick}${value}${key === 'freight' && !cur.length ? '' : `<p class="base-line">${baseTxt}</p>`}</div>${k.value == null ? '' : miniBars(key, series)}${kpiHowBody(key, s.gf)}${detailLink(cardId)}</article>`;
+}
+/* TRÂNSITO TOTAL POR ETAPA (07/12/2026). Sequência horizontal com o tempo médio
+   de cada etapa, da PO à entrega final, e o total no fim = soma das médias
+   (IntelEngine.transitStages: uma casa decimal, e o total soma as médias já
+   arredondadas, então a conta fecha na tela). A etapa que mais passa do
+   previsto ganha o mesmo destaque de "Onde o prazo se perde": a linha de
+   insight com acento e a marca na própria etapa. No celular vira lista. */
+function transitBlock(s) {
+  const t = IE.transitStages(D, s.cur), d = IE.daysOne;
+  const cells = t.stages.map(st => {
+    const worst = t.worst && t.worst.id === st.id;
+    const dev = st.deviation == null ? '' : st.deviation > 0 ? `+${d(st.deviation)} do previsto` : st.deviation < 0 ? `−${d(-st.deviation)} do previsto` : 'igual ao previsto';
+    return `<li class="tr-step${worst ? ' is-worst' : ''}"><span class="tr-name">${esc(st.label)}</span><b class="tr-days">${st.avg == null ? '—' : d(st.avg)}<small> ${st.avg == null ? '' : 'dias'}</small></b><span class="tr-meta">${st.avg == null ? 'sem registro neste recorte' : `previsto ${d(st.plan)} · ${dev}`}</span><small>${st.n} ${st.n === 1 ? 'embarque' : 'embarques'} com as duas datas</small>${worst ? '<span class="tr-flag">Maior variação</span>' : ''}</li>`;
+  }).join('');
+  const total = `<li class="tr-step tr-total"><span class="tr-name">Trânsito total</span><b class="tr-days">${t.total == null ? '—' : d(t.total)}<small> ${t.total == null ? '' : 'dias'}</small></b><span class="tr-meta">${t.total == null ? 'falta registro em alguma etapa' : 'soma das médias das etapas'}</span></li>`;
+  const insight = t.worst ? `A etapa que mais passa do previsto é <strong>${esc(t.worst.label)}</strong>: +${d(t.worst.deviation)} dia(s) em média.` : 'Nenhuma etapa acima do previsto neste recorte.';
+  const aria = t.stages.map(st => `${st.label}: ${st.avg == null ? 'sem registro' : d(st.avg) + ' dias'}`).join('; ') + `; trânsito total: ${t.total == null ? 'sem total' : d(t.total) + ' dias'}`;
+  return `<section class="card transit" id="bloco-transito" aria-labelledby="t-transito"><h2 id="t-transito">Trânsito total por etapa</h2><p class="card-sub">Tempo médio, em dias corridos, de cada etapa da PO até a entrega final. Cada etapa conta os embarques do recorte que têm as duas datas.</p><ol class="transit-steps" aria-label="${esc(aria)}">${cells}${total}</ol><p class="insight-line accent">${insight}</p><p class="chart-caption">Médias com uma casa decimal; o total é a soma delas. A data da PO é a do pedido ao exportador.</p>${detailLink('transito')}</section>`;
+}
+/* DESTAQUES DO PERÍODO (07/12/2026). Três cartões: melhor rota, agente de carga
+   e exportador do recorte (IntelEngine.highlights: maior % de entrega final no
+   prazo, empate pelo menor frete médio, mínimo de HIGHLIGHT_MIN_SHIPMENTS
+   embarques). "Ver detalhes" usa a mesma navegação dos outros links da tela:
+   `url()` preserva período e filtros e abre a ficha no submódulo. */
+const HIGHLIGHT_TAB = { rota: 'rotas', ag: 'agentes', exp: 'exportadores' };
+function highlightsBlock(s) {
+  const cards = IE.highlights(D, s.cur).map(h => {
+    const w = h.winner;
+    const body = w
+      ? `<p class="hl-name">${esc(w.name)}</p><p class="hl-why">${esc(IE.highlightText(w))}</p><small>${w.good} de ${w.base} entregas realizadas${w.freightAvg == null ? '' : ` · frete médio ${money(w.freightAvg)}`}</small><p class="detail-row"><a class="detail-link" href="${esc(url('executivo', { aba: HIGHLIGHT_TAB[h.dim], sel: w.id, de: null }))}">Ver detalhes<span class="sr-only"> de ${esc(w.name)}</span> <span aria-hidden="true">→</span></a></p>`
+      : '<p class="hl-none">Poucos embarques para destacar</p>';
+    return `<article class="hl-card" aria-labelledby="hl-${h.dim}"><h3 id="hl-${h.dim}">${h.title}</h3>${body}</article>`;
+  }).join('');
+  return `<section class="card highlights" id="bloco-destaques" aria-labelledby="t-destaques"><h2 id="t-destaques">Destaques do período</h2><p class="card-sub">Maior percentual de entrega final no prazo; no empate, o menor frete médio. Só concorre quem tem ${IE.HIGHLIGHT_MIN_SHIPMENTS} ou mais embarques no recorte.</p><div class="hl-grid">${cards}</div></section>`;
 }
 /* NÍVEL 3: evolução, recolhível e aberta por padrão. */
 function evolutionBlock(s, vis) {
@@ -559,7 +608,7 @@ function stripSelection() {
    hierarquia, fica um esmaecido compacto: nome, o rótulo "Desativado" por
    extenso (nunca só opacidade; texto em contraste AA) e o caminho de volta. O
    clique ativa o tema inteiro (tema desligado) ou só o card (tema ligado). */
-const BLOCK_ANCHOR = { entrega_final: 'bloco-destaque', funil: 'bloco-funil', frete: 'bloco-frete', embarques: 'bloco-embarques', evolucao_prazo: 'bloco-graficos', evolucao_frete: 'bloco-graficos', trechos: 'bloco-performance' };
+const BLOCK_ANCHOR = { entrega_final: 'bloco-destaque', funil: 'bloco-funil', transito_etapas: 'bloco-transito', destaques: 'bloco-destaques', frete: 'bloco-frete', embarques: 'bloco-embarques', evolucao_prazo: 'bloco-graficos', evolucao_frete: 'bloco-graficos', trechos: 'bloco-performance' };
 const THEME_NAME = Object.fromEntries(IP.THEMES);
 function offStubs(ids, states) {
   const off = states.filter(c => c.off && ids.includes(c.id));
@@ -570,14 +619,17 @@ function offStubs(ids, states) {
   }).join('')}</div>`;
 }
 function geralTab(s) {
-  // A ORDEM É FIXA (a hierarquia): resultado, apoio, evolução, detalhe por trecho.
+  // A ORDEM É FIXA (a hierarquia): resultado, trânsito por etapa, apoio,
+  // destaques, evolução, detalhe por trecho.
   // Personalizar só liga e desliga cards (intel-personalize.js); o desligado
   // fica esmaecido no lugar dele (offStubs).
   const vis = new Set(IP.visibleCards(intelPers)), states = IP.cardStates(intelPers), B = IP.BLOCKS;
   const empty = vis.size ? '' : '<div class="card empty"><h2>Todos os cards estão desligados</h2><p>Os cards desligados continuam abaixo, esmaecidos: clique num deles para ativar o tema. Ou volte ao padrão.</p><div class="empty-actions"><button class="button" data-action="pers-reset-now">Refazer personalização do zero</button><button class="button secondary" data-action="intel-adjust">Filtros e ajustes</button></div></div>';
   const support = [vis.has('frete') && supportCard('freight', s, 'frete'), vis.has('embarques') && supportCard('count', s, 'embarques')].filter(Boolean);
   return empty + resultCard(s, vis) + offStubs(B.resultado, states)
+    + (vis.has('transito_etapas') ? transitBlock(s) : '') + offStubs(B.transito, states)
     + (support.length ? `<div class="support-row${support.length === 1 ? ' single' : ''}">${support.join('')}</div>` : '') + offStubs([...B.frete, ...B.embarques], states)
+    + (vis.has('destaques') ? highlightsBlock(s) : '') + offStubs(B.destaques, states)
     + evolutionBlock(s, vis) + offStubs(B.evolucao, states)
     + (vis.has('trechos') ? trechosBlock(s) : '') + offStubs(B.trechos, states);
 }
@@ -887,7 +939,7 @@ function openReportPanel(emailDone) {
   const email = emailDone
     ? `<div class="success" role="status"><b>Agendado (simulação)</b><p>Envio ${esc(emailDone.freq)} para ${esc(emailDone.to.join(', '))}. Nada foi enviado nesta prévia.</p></div>`
     : `<form id="report-email" class="report-form" novalidate><label>Frequência<select id="report-freq"><option value="semanal">Semanal</option><option value="mensal">Mensal</option></select></label><label>Destinatários<input id="report-to" type="text" placeholder="nome@empresa.com, outro@empresa.com" aria-describedby="report-to-error" required></label><p id="report-to-error" class="form-error" role="alert"></p><button class="button" type="submit">Agendar envio</button></form>`;
-  openDrawer('Preparar relatório', esc(summary), `<p class="period-strip in-report">${esc(periodStripLine(s))}</p><p class="muted">A visão atual (período, filtros e cards ligados) é o relatório.</p>
+  openDrawer('Preparar relatório', esc(summary), `<p class="period-strip in-report">${esc(periodStripLine(s))}</p><p class="muted">A visão atual (período, filtros e cards ligados) é o relatório.</p>${reportContents(s)}
     <section class="report-section" aria-labelledby="rs-1"><h3 id="rs-1">Salvar como minha visão</h3>${currentTab() !== 'geral' ? `<p class="muted small">A visão guarda também a aba (${esc(IT.tabMention(D, currentTab(), null).replace('Aba ', ''))}).</p>` : ''}<form id="view-form" class="report-form"><label>Nome da visão<input id="view-name" type="text" maxlength="60" required placeholder="Ex.: Shanghai FOB"></label><button class="button" type="submit">Salvar</button></form><p class="muted small">Aparece como atalho no topo da Inteligência e restaura período e filtros.</p></section>
     <section class="report-section" aria-labelledby="rs-2"><h3 id="rs-2">Levar para uma conversa</h3>${talk}<p class="small">${link('relatorios', 'Ver todos os relatórios')}</p></section>
     <section class="report-section" aria-labelledby="rs-3"><h3 id="rs-3">Receber e compartilhar</h3>
@@ -895,6 +947,19 @@ function openReportPanel(emailDone) {
       <div class="share-item"><div><b>Copiar link</b></div><p class="muted small">O link abre esta mesma visão, com período e filtros.</p><button class="button secondary" data-action="report-copy">Copiar link</button><input id="report-link" class="link-field" readonly value="${esc(shareLink())}" aria-label="Link desta visão"></div>
       <div class="share-item"><div><b>Baixar PDF</b> ${PREVIEW}</div><button class="button secondary" data-action="report-pdf">Baixar PDF</button></div>
     </section>`);
+}
+
+/* O que entra no relatório: os cards ligados, na ordem da tela. Destaques do
+   período (07/12/2026) vai com os três nomes e o número que os justifica. */
+function reportContents(s) {
+  const vis = IP.visibleCards(intelPers);
+  if (!vis.length) return '<p class="muted small">Nenhum card ligado: o relatório leva só o período e os filtros.</p>';
+  const items = IP.CARDS.filter(c => vis.includes(c.id)).map(c => {
+    if (c.id !== 'destaques' || !s.cur.length) return `<li>${esc(c.label)}</li>`;
+    const lines = IE.highlights(D, s.cur).map(h => `<li>${esc(h.title)}: ${h.winner ? `${esc(h.winner.name)} · ${esc(IE.highlightText(h.winner))}` : 'Poucos embarques para destacar'}</li>`).join('');
+    return `<li>${esc(c.label)}<ul>${lines}</ul></li>`;
+  }).join('');
+  return `<section class="report-section" aria-labelledby="rs-0"><h3 id="rs-0">O que entra no relatório</h3><ul class="report-contents">${items}</ul></section>`;
 }
 
 /* ---------------------------------------------------- filtros e ajustes --- */
@@ -1130,6 +1195,7 @@ document.addEventListener('keydown', e => {
 document.getElementById('drawer').addEventListener('close', () => { const d = document.getElementById('drawer'); if (d.open) return; d.classList.remove('entity-sheet', 'adjust-sheet'); d.innerHTML = ''; adjustDraft = null; if (!document.getElementById('intel-onb')?.open) persDraft = null; stripSelection(); });
 document.addEventListener('change', e => {
   const t = e.target;
+  if (t.id === 'freight-modal') { setSimQuiet({ fmodal: t.value || null }); render(); document.getElementById('freight-modal')?.focus(); return; }
   if (t.id === 'sim-route') { setSimParam({ srota: t.value || null }); return; }
   if (t.dataset && t.dataset.simProm) { const m = IS.readTask(D, params).promised, n = Number(t.value); if (Number.isInteger(n) && n >= 1 && n <= 365) m[t.dataset.simProm] = n; else delete m[t.dataset.simProm]; setSimParam({ sprom: IS.writePromised(m) }); return; }
   if (t.id === 'sim-source') { setSimParam({ sfonte: t.value === IS.DEFAULT_SOURCE ? null : t.value }); return; }

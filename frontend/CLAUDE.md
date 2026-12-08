@@ -1720,6 +1720,32 @@ telas React antigas.
   põe inteiro na tela quando abre painel, ficha ou introdução (`revealFrame`).
 - Roteiro de navegador nos três motores: `node scripts/intel-browser-check.cjs`.
 
+**Ajustes da validação de 07/12/2026 (Visão geral).** Lógica em
+`intel-engine.js`, testada em `intel-overview-0712.test.cjs`.
+
+- **Frete por modal**: o card "Frete contratado" tem seletor de modal, e valor,
+  variação, base e minigráfico são SÓ do modal escolhido (`freightModal`,
+  `byModal`). O modal sai da rota (modo + equipamento), nunca de lista fixa: hoje
+  a fixture só tem Marítimo FCL e LCL. Padrão = o de mais embarques no recorte;
+  a escolha fica em `fmodal` na URL. Não há filtro global de modal.
+- **Trânsito total por etapa** (card `transito_etapas`, tema Prazo): cinco
+  médias, da PO à entrega final, com uma casa decimal, e o total é a soma das
+  médias JÁ ARREDONDADAS (em décimos inteiros): a tela sempre fecha a conta. A
+  data da PO (`poDate`) é derivada em `data.js` (prontidão prevista − prazo de
+  produção fictício por exportador). A etapa que mais passa do previsto ganha o
+  destaque do funil (`insight-line accent`).
+- **Destaques do período** (card `destaques`, tema Prazo): melhor rota, agente e
+  exportador por % de entrega final no prazo (fração exata), empate pelo menor
+  frete médio, mínimo `HIGHLIGHT_MIN_SHIPMENTS` = 3. Entra em "Preparar
+  relatório" (`reportContents`).
+- **Card novo nasce ligado** mesmo para quem já salvou uma escolha:
+  `intel-personalize.js` grava os cards conhecidos em
+  `centrix:inteligencia:cards-conhecidos`, ao lado do formato da Home, que segue
+  `{ themes, enabled_cards }`. Ao criar um card, não é preciso migrar nada.
+- **Entrega final** compara com a data em que o cliente precisava da carga
+  (informada na cotação; sem ela, a data prevista da cotação fechada). O texto
+  vive em `IntelSources.FORMULAS.final` e é conferido palavra por palavra.
+
 **Simulador v2 (17/11/2026).** A pergunta é "preciso da carga até [data]; até
 quando embarcar, em que rota e com qual agente de carga?".
 

@@ -873,3 +873,45 @@ table.compare .sort-button{line-height:1.3;min-width:84px}
    abaixo do número de embarques (não cola no "1"). Só esta tabela; as outras
    subabas não mudam. */
 .sim-agents-table td .sample-tag{display:block;width:max-content;max-width:100%;margin:4px 0 0;white-space:nowrap}
+
+/* ======================================================================
+   AJUSTES DA VALIDAÇÃO DE 07/12/2026. Só tokens (claro e escuro já vêm dos
+   dois blocos do topo). Trânsito por etapa: sequência horizontal no desktop,
+   lista vertical abaixo de 900px, sem rolagem horizontal em largura nenhuma.
+   ====================================================================== */
+.modal-pick{display:inline-flex;align-items:center;gap:8px;font-size:14px;color:var(--ink-2)}
+.modal-pick select{min-height:36px;padding:6px 10px;border:1px solid var(--line-strong);border-radius:6px;background:var(--surface);color:var(--ink);max-width:100%}
+
+.transit .transit-steps{list-style:none;margin:16px 0 0;padding:0;display:grid;grid-template-columns:repeat(5,minmax(0,1fr)) minmax(0,1.1fr);border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.tr-step{position:relative;display:grid;gap:2px;align-content:start;padding:16px 16px 14px;border-right:1px solid var(--line);background:var(--surface);color:var(--ink-2);min-width:0}
+.tr-step:not(.tr-total):not(:nth-last-child(2))::after{content:'→';position:absolute;right:-9px;top:16px;z-index:1;font-size:14px;line-height:18px;width:18px;text-align:center;background:var(--surface);color:var(--ink-2)}
+.tr-name{font-size:14px;font-weight:600;color:var(--ink)}
+.tr-days{font:600 28px/1.2 NewBlack,Source,sans-serif;color:var(--ink-2)}
+.tr-days small{display:inline;font:400 14px Source,sans-serif;color:var(--ink-2)}
+.tr-meta{font-size:13px;color:var(--ink-2)}
+.tr-step small{font-size:12px}
+.tr-step.is-worst{box-shadow:inset 0 3px 0 var(--accent-mark)}
+.tr-step.is-worst .tr-days{color:var(--ink);font-weight:700}
+.tr-step.is-worst .tr-meta{font-weight:600;color:var(--ink)}
+.tr-flag{justify-self:start;margin-top:4px;font-size:12px;font-weight:600;padding:2px 8px;border-radius:4px;background:var(--surface-2);color:var(--ink);box-shadow:inset 0 0 0 1px var(--accent-mark)}
+.tr-total{border-right:0;background:var(--surface-2)}
+.tr-total .tr-days{color:var(--ink)}
+@media(max-width:900px){
+  .transit .transit-steps{grid-template-columns:1fr}
+  .tr-step{border-right:0;border-bottom:1px solid var(--line);grid-template-columns:minmax(0,1fr) auto;column-gap:12px}
+  .tr-step:last-child{border-bottom:0}
+  .tr-step::after{display:none}
+  .tr-name{grid-column:1}.tr-days{grid-column:2;grid-row:1 / span 2;align-self:center;font-size:24px;text-align:right}
+  .tr-meta,.tr-step small,.tr-flag{grid-column:1}
+}
+
+.highlights .hl-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin-top:16px}
+.hl-card{display:flex;flex-direction:column;gap:4px;padding:16px;border:1px solid var(--line);border-radius:10px;background:var(--surface-2);min-width:0}
+.hl-card h3{font:600 14px Source,'Segoe UI',sans-serif;color:var(--ink-2)}
+.hl-name{font:600 20px/1.3 NewBlack,Source,sans-serif;color:var(--ink);overflow-wrap:anywhere}
+.hl-why{font-size:15px;color:var(--ink)}
+.hl-none{font-size:15px;color:var(--ink-2);margin:6px 0}
+.hl-card .detail-row{margin-top:auto}
+@media(max-width:900px){.highlights .hl-grid{grid-template-columns:1fr}}
+.report-contents{margin:6px 0 0;padding-left:20px;font-size:14px;line-height:1.6;color:var(--ink-2)}
+.report-contents ul{padding-left:18px}
