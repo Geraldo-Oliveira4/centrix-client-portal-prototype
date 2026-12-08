@@ -1752,14 +1752,25 @@ telas React antigas.
   diz "Nenhum destaque no período" (`reason: 'baixo'`); sem amostra continua
   "Poucos embarques para destacar" (`reason: 'amostra'`). O critério aparece
   escrito no bloco. Entra em "Preparar relatório" (`reportContents`).
-- **Dado de demonstração do trânsito**: em `data.js`, um lote só de três
-  embarques para Santos (prontidão prevista de 01 a 10/07/2026) fica 11 dias a
-  mais no porto (`santosJam`), e a Gamma não tem mais o atraso de trânsito a
-  partir de junho/2026. No recorte de 90 dias: "Chegada → entrega final" é a
-  maior variação (+1,8 dia), Entrega final no prazo fica em 74% e os três
-  Destaques em 100%. Um congestionamento amplo (todas as rotas, jun–ago) chegou
-  a ser usado e foi retirado: derrubava os Destaques a 0–50%. Travado em
-  `intel-overview-0712.test.cjs` (faixas: +1,5 a +3 dias, 70% a 85%, > 80%).
+- **Dado de demonstração do trânsito**: "Onde o prazo se perde" e "Trânsito
+  total por etapa" apontam o MESMO trecho da cadeia: o trânsito internacional.
+  No recorte de 90 dias, a maior queda do funil é Prontidão → Chegada ao destino
+  (−20 pts) e a maior variação do trânsito é "Embarque → chegada ao destino"
+  (+0,4 dia); Entrega final no prazo fica em 79% e os três Destaques em 100%.
+  A Gamma segue sem atraso de trânsito a partir de junho/2026.
+  Até 08/12/2026 um lote de três embarques para Santos ficava 11 dias a mais no
+  porto (`santosJam`) só para "Chegada → entrega final" virar a maior variação;
+  os dois blocos passavam a apontar trechos diferentes, e o lote foi retirado.
+  Não reintroduza atraso de porto sem conferir os dois blocos juntos. Um
+  congestionamento amplo (todas as rotas, jun–ago) também já foi tentado:
+  derrubava os Destaques a 0–50%. Travado em `intel-overview-0712.test.cjs`
+  (mesmo trecho nos dois blocos, margem de 0,2 dia sobre a segunda etapa,
+  Entrega final entre 70% e 85%, Destaques > 80%).
+- **Mês em curso fora dos minigráficos** de Frete contratado, Entrega final no
+  prazo e Embarques no recorte (`CLOSED_MONTH_KPIS` / `closeKpiSeries` em
+  `intel-engine.js`): a barra do mês aberto sai e vira a nota "… ainda está em
+  curso (até dd/mm): … até agora", a mesma do gráfico Frete por mês. As linhas
+  compactas do funil continuam com o mês em curso.
 - **Card novo nasce ligado** mesmo para quem já salvou uma escolha:
   `intel-personalize.js` grava os cards conhecidos em
   `centrix:inteligencia:cards-conhecidos`, ao lado do formato da Home, que segue

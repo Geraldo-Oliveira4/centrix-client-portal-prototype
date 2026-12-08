@@ -84,6 +84,27 @@ test('minigráfico do frete: o mês em curso sai das barras e volta à parte, co
   assert.equal(c.partial.value, lastRaw.value, 'a nota traz o valor parcial da barra que saiu');
   assert.equal(c.partial.base, lastRaw.base);
 });
+test('minigráficos de Entrega final e Embarques no recorte: o mês em curso sai e vira nota, como no frete', () => {
+  assert.deepEqual(E.CLOSED_MONTH_KPIS, ['freight', 'final', 'count']);
+  for (const key of ['final', 'count']) {
+    const raw = E.subSeries(D, key, cur, range90);
+    const lastRaw = raw.bars[raw.bars.length - 1];
+    const c = E.closeKpiSeries(key, raw, D.cutoff);
+    assert.equal(c.series.bars.length, raw.bars.length - 1, `${key}: setembro (até 13/09) sai das barras`);
+    assert.ok(c.series.bars.every((b) => b.start.slice(0, 7) !== '2026-09'), key);
+    assert.equal(c.partial.ym, '2026-09', key);
+    assert.equal(c.partial.until, D.cutoff, key);
+    assert.equal(c.partial.n, lastRaw.n, `${key}: a nota traz a contagem parcial`);
+    assert.equal(c.partial.value, lastRaw.value, key);
+  }
+  const fin = E.closeKpiSeries('final', E.subSeries(D, 'final', cur, range90), D.cutoff).partial;
+  assert.equal(typeof fin.good, 'number', 'entrega final: a nota diz quantas no prazo');
+  // As linhas compactas do funil (Prontidão, Chegada) ficam como estão.
+  for (const key of ['ready', 'port']) {
+    const raw = E.subSeries(D, key, cur, range90);
+    assert.deepEqual(E.closeKpiSeries(key, raw, D.cutoff), { series: raw, partial: null }, key);
+  }
+});
 test('minigráfico do frete: período que fecha num mês completo, e série semanal, ficam como estão', () => {
   const closed = E.subSeries(D, 'freight', cur, { start: '2026-06-01', end: '2026-08-31' });
   assert.deepEqual(E.closeSeries(closed, D.cutoff), { series: closed, partial: null });
@@ -218,11 +239,26 @@ test('destaques: sem amostra o motivo é outro ("Poucos embarques para destacar"
   assert.equal(h.reason, 'amostra');
   assert.equal(E.HIGHLIGHT_NONE[h.reason], 'Poucos embarques para destacar');
 });
+// Que trecho da cadeia cada queda do funil cobre, nas etapas de "Trânsito total
+// por etapa". "PO → carga pronta" fica fora: é a própria prontidão, o ponto de
+// partida do funil.
+const FUNNEL_SPAN = {
+  'Prontidão→Chegada ao destino': ['pre', 'origin', 'sea'],
+  'Chegada ao destino→Entrega final': ['last'],
+};
+test('fixture: "Onde o prazo se perde" e "Trânsito total por etapa" apontam o mesmo trecho', () => {
+  const f = E.funnel(D, cur), t = E.transitStages(D, cur);
+  assert.ok(f.drop, 'o funil tem uma queda');
+  assert.ok(t.worst, 'o trânsito tem uma etapa acima do previsto');
+  const span = FUNNEL_SPAN[`${f.drop.from}→${f.drop.to}`];
+  assert.ok(span, `queda conhecida: ${f.drop.from} → ${f.drop.to}`);
+  assert.ok(span.includes(t.worst.id), `funil: ${f.drop.from} → ${f.drop.to}; trânsito: ${t.worst.label}`);
+  assert.equal(t.worst.id, 'sea', 'o prazo se perde no trânsito internacional');
+  // Sem empate frágil: a maior variação fica à frente da segunda por pelo menos 0,2 dia.
+  const others = t.stages.filter((x) => x.id !== t.worst.id && x.deviation != null).map((x) => x.deviation);
+  assert.ok(t.worst.deviation - Math.max(...others) >= 0.2, `margem ${t.worst.deviation} × ${Math.max(...others)}`);
+});
 test('fixture: no recorte padrão, a demo fica realista', () => {
-  const t = E.transitStages(D, cur);
-  assert.equal(t.worst && t.worst.id, 'last', 'Chegada → entrega final é a etapa de maior variação');
-  const dev = t.stages.find((x) => x.id === 'last').deviation;
-  assert.ok(dev >= 1.5 && dev <= 3, `desvio ${dev}`);
   const k = E.kpi(D, 'final', cur, []);
   assert.ok(k.value >= 70 && k.value <= 85, `entrega final no prazo ${k.value}%`);
   for (const h of E.highlights(D, cur)) assert.ok(h.winner && h.winner.rate > 80, `${h.title}: ${h.winner && h.winner.rate}%`);
