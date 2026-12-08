@@ -63,6 +63,7 @@ import {
   groupScenarios,
   matchesCompany,
   matchesOverviewSearch,
+  overviewTotal,
   parseQuotationNotices,
   readyToCompare,
   shipmentStatus,
@@ -590,8 +591,14 @@ export function OverviewTab({
     [data.buckets, reviews],
   );
   const total = useMemo(
-    () => new Set(Object.values(data.buckets).flat().map((q) => q.id)).size + localRequests.length,
-    [data.buckets, localRequests.length],
+    () =>
+      overviewTotal(
+        Object.values(data.buckets).flat(),
+        localRequests.length,
+        (q) => companyOf(q, overrides),
+        company,
+      ),
+    [data.buckets, localRequests.length, overrides, company],
   );
   const keep = (q: PortalQuotation) =>
     matchesOverviewSearch(q, query) && matchesCompany(companyOf(q, overrides), company);

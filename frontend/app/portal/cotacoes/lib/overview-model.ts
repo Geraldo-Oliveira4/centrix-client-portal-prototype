@@ -152,6 +152,23 @@ export function matchesCompany(company: string | null, selected: string): boolea
   return !selected || company === selected;
 }
 
+/**
+ * "N cotações no total": cada cotação uma vez (um id pode aparecer em mais de
+ * um balde) mais os rascunhos locais. Segue o filtro de empresa, como os
+ * blocos: com uma empresa escolhida, só as cotações dela; rascunho local ainda
+ * não tem empresa e por isso só conta em "Todas as empresas". A busca não
+ * entra: ela acha uma cotação, não recorta a carteira.
+ */
+export function overviewTotal<Q extends { id: string }>(
+  rows: readonly Q[],
+  localDrafts: number,
+  companyOf: (q: Q) => string | null,
+  selected: string,
+): number {
+  const ids = new Set(rows.filter((q) => matchesCompany(companyOf(q), selected)).map((q) => q.id));
+  return ids.size + (selected ? 0 : localDrafts);
+}
+
 // ------------------------------------------------------------ cenários ---
 
 export interface ScenarioGroup<Q> {

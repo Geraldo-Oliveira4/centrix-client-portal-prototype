@@ -93,19 +93,20 @@ export const EMPTY_ONBOARDING: OnboardingState = {
 };
 
 /**
- * Para onde o "Pular" das boas-vindas leva. `null` = fecha o modal e fica onde
- * está.
+ * Para onde o "Pular" das boas-vindas leva: a lugar nenhum. `null` = fecha o
+ * modal e o cliente fica na página em que está, qualquer que seja.
  *
- * O padrão é a Home, que é onde o resultado das boas-vindas aparece. No detalhe
- * de uma cotação (`/portal/cotacao/[id]`) pular NÃO navega (27/11/2026): quem
- * abriu um link direto para comparar propostas era jogado na Home e perdia a
- * tela, e a escolha já feita, no meio da demonstração. Só essa rota muda; as
- * demais continuam indo para a Home.
+ * Até 27/11/2026 pular levava à Home em toda tela; naquela data o detalhe da
+ * cotação virou exceção (quem abria um link para comparar propostas perdia a
+ * tela). Desde 08/12/2026 a regra vale para TODAS as telas: o modal abre por
+ * cima de qualquer rota do portal, e quem pula disse que não quer as
+ * boas-vindas, não que quer ir para o Início. Concluir as boas-vindas continua
+ * levando ao destino escolhido nelas.
  */
 export function skipDestination(
-  pathname: string | null | undefined,
+  _pathname?: string | null,
 ): string | null {
-  return pathname?.startsWith('/portal/cotacao/') ? null : '/portal/home';
+  return null;
 }
 
 export function routeKey(route: PreferredRoute): string {
