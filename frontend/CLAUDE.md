@@ -2569,16 +2569,20 @@ e `?destaque=<id>` (o cartão recém-enviado, link que nunca levou `tab`) abrem 
 Kanban; `fechadas`/`negadas` seguem no Histórico. Não confundir com o "Meu dia"
 da Central de trabalho (`/portal/visao-geral`), que é outra tela.
 
-- **Quatro etapas**, regra em `groupMyDay` sobre os baldes JÁ realocados pela V2
+- **Três etapas**, regra em `groupMyDay` sobre os baldes JÁ realocados pela V2
   (`relocateBucketsV2`, o mesmo do Kanban): Em cotação (`aguardando_dados` +
-  `buscando_propostas`), Prontas para comparar e Para aprovar (as duas são
-  `aguardando_aprovacao` sem `APROVADA_PELO_CLIENTE`) e Aprovadas nos últimos 30
-  dias (a mesma lista da aba Aprovadas, por `closed_at`).
-- **Comparar x aprovar é um fato deste navegador**: o detalhe grava o id em
-  `quotation-compared` (store de demonstração) quando o mapa comparativo está na
-  tela. COTANDO com proposta fica em "Em cotação" de propósito: o detalhe dela é
-  a tela de preparo, sem o mapa.
-- **O comparativo não tem segunda versão.** "Comparar propostas" leva ao detalhe
+  `buscando_propostas`), Prontas para decidir (`aguardando_aprovacao` sem
+  `APROVADA_PELO_CLIENTE`) e Aprovadas nos últimos 30 dias (a mesma lista da aba
+  Aprovadas, por `closed_at`). No desktop as três ficam lado a lado
+  (`lg:grid-cols-3`), mesma altura, sem célula vazia.
+- **Comparar e aprovar são UM bloco.** Até 08/12/2026 havia "Prontas para
+  comparar" e "Para aprovar", separadas por uma marca deste navegador (o detalhe
+  gravava `quotation-compared` ao mostrar o mapa). Foi removida: nenhum dado do
+  backend separa as duas etapas, e uma regra local fazia a mesma cotação mudar de
+  bloco conforme o navegador. Não reintroduza a divisão sem uma marca de leitura
+  vinda do servidor. COTANDO com proposta fica em "Em cotação" de propósito: o
+  detalhe dela é a tela de preparo, sem o mapa.
+- **O comparativo não tem segunda versão.** "Comparar e escolher" leva ao detalhe
   com `#comparar` (`compareHref`); a seção do mapa tem esse `id` e o detalhe rola
   até ela ao montar, porque a âncora nativa dispara antes do fetch. Nenhum preço
   ou selo é calculado no Meu dia: `comparison-map-model.ts` segue a única fonte.
@@ -2586,7 +2590,8 @@ da Central de trabalho (`/portal/visao-geral`), que é outra tela.
   home" tinha; a Home não traz.
 - **Avisos de cotação** (três interruptores e "a partir de N propostas") ficam
   em `quotation-notices`, só neste navegador; nenhum aviso é enviado e o texto
-  da tela diz isso.
+  da tela diz isso. O link "Mais preferências" leva a
+  `/portal/preferencias/alertas` (canais e horário dos alertas), que já existia.
 
 Quatro abas, nesta ordem (até 08/12/2026; ver acima). **Funil** = cotação em andamento; **Histórico** =
 cotação fechada, só leitura. Nenhuma coluna de cotação fechada no kanban, nenhum

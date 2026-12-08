@@ -66,13 +66,7 @@ import {
   readShipmentPoStore,
 } from '../../_shared/demo/use-shipment-po-review';
 import { V2_STAGE_DESCRIPTIONS } from '../../_shared/demo/quotation-review';
-import { setDemoValue, useDemoValue } from '../../_shared/demo/use-demo-store';
-import {
-  COMPARE_ANCHOR,
-  COMPARED_STORE_NAME,
-  parseCompared,
-  withCompared,
-} from '../../cotacoes/lib/my-day-model';
+import { COMPARE_ANCHOR } from '../../cotacoes/lib/my-day-model';
 import {
   EvidenceBody,
   evidenceFootnote,
@@ -310,16 +304,6 @@ function QuotationDetail({
     );
   };
 
-  // "Meu dia" da Home de Cotação: abrir o mapa comparativo de uma cotação em
-  // decisão a move de "Prontas para comparar" para "Para aprovar". Só neste
-  // navegador, e só quando o mapa está na tela.
-  const compared = useDemoValue(COMPARED_STORE_NAME, parseCompared);
-  const showsComparison = deciding && proposals.length > 0;
-  useEffect(() => {
-    if (!showsComparison) return;
-    const next = withCompared(compared, q.id);
-    if (next !== compared) setDemoValue(COMPARED_STORE_NAME, next);
-  }, [showsComparison, compared, q.id]);
   // Vindo do "Meu dia" (`#comparar`): o detalhe monta depois do fetch, então a
   // rolagem nativa da âncora não acha a seção; rola uma vez, ao montar.
   useEffect(() => {

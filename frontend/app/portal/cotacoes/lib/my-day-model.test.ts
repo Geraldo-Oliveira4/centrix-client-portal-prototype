@@ -5,9 +5,7 @@ import {
   DEFAULT_QUOTATION_NOTICES,
   compareHref,
   groupMyDay,
-  parseCompared,
   parseQuotationNotices,
-  withCompared,
   resolveCotacoesTab,
 } from './my-day-model.ts';
 
@@ -40,35 +38,32 @@ const q = (id: string, state: string, extra: Partial<Q> = {}): Q => ({
   ...extra,
 });
 
-test('etapas: cada cotação cai em uma só; comparar x aprovar pelo comparativo já aberto', () => {
+test('etapas: cada cotação cai em uma só; comparar e aprovar são um bloco', () => {
   const stages = groupMyDay<Q>({
     today: '2026-12-08',
     buckets: {
       aguardando_dados: [q('dados', 'AGUARDANDO_DADOS')],
       buscando_propostas: [q('cotando', 'COTANDO', { created_at: '2026-12-06T12:00:00Z' })],
       aguardando_aprovacao: [
-        q('nova', 'ENVIADA_CLIENTE'),
-        q('vista', 'ENVIADA_CLIENTE'),
+        q('antiga', 'ENVIADA_CLIENTE'),
+        q('recente', 'ENVIADA_CLIENTE', { created_at: '2026-12-05T12:00:00Z' }),
         q('ja-aprovou', 'APROVADA_PELO_CLIENTE'),
       ],
     } as never,
     approved: [],
-    compared: ['vista', 'ja-aprovou'],
   });
   const ids = Object.fromEntries(stages.map((s) => [s.id, s.rows.map((r) => r.id)]));
   assert.deepEqual(ids, {
     em_cotacao: ['dados', 'cotando'],
-    comparar: ['nova'],
-    aprovar: ['vista'],
+    decidir: ['recente', 'antiga'],
     aprovadas: [],
   });
 });
 
 test('aprovadas: só os últimos 30 dias, mais recente primeiro, nada no futuro', () => {
-  const [, , , approved] = groupMyDay<Q>({
+  const [, , approved] = groupMyDay<Q>({
     today: '2026-12-08',
     buckets: {},
-    compared: [],
     approved: [
       q('dentro', 'FECHADA', { closed_at: '2026-11-19T12:00:00Z' }),
       q('limite', 'FECHADA', { closed_at: '2026-11-08T12:00:00Z' }),
@@ -78,15 +73,6 @@ test('aprovadas: só os últimos 30 dias, mais recente primeiro, nada no futuro'
     ],
   });
   assert.deepEqual(approved.rows.map((r) => r.id), ['hoje', 'dentro', 'limite']);
-});
-
-test('comparativo aberto: lista sem repetição, lixo descartado', () => {
-  assert.deepEqual(parseCompared(null), []);
-  assert.deepEqual(parseCompared('{lixo'), []);
-  assert.deepEqual(parseCompared(JSON.stringify(['a', 3, 'a', 'b'])), ['a', 'b']);
-  const list = ['a'];
-  assert.equal(withCompared(list, 'a'), list, 'já marcado: mesma referência, nada a gravar');
-  assert.deepEqual(withCompared(list, 'b'), ['a', 'b']);
 });
 
 test('comparar: abre o detalhe já na comparação e volta para o Meu dia', () => {

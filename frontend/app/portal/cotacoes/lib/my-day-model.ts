@@ -1,23 +1,24 @@
 // "Meu dia" da Home de Cotação (/portal/cotacoes, 08/12/2026): só o que pede
-// ação do cliente, em quatro etapas. Não confundir com o "Meu dia" da Central de
+// ação do cliente, em três etapas. Não confundir com o "Meu dia" da Central de
 // trabalho (/portal/visao-geral), que é outra tela, com outro texto.
 //
 // De onde vem cada etapa (baldes JÁ realocados pela V2, os mesmos do Kanban):
 //
 //   Em cotação             aguardando_dados + buscando_propostas
-//   Prontas para comparar  aguardando_aprovacao, comparativo ainda não aberto
-//   Para aprovar           aguardando_aprovacao, comparativo já aberto
+//   Prontas para decidir   aguardando_aprovacao (coluna "Escolha sua proposta")
 //   Aprovadas (30 dias)    a mesma lista da aba Aprovadas, aprovada nos
 //                          últimos 30 dias
 //
-// "Prontas para comparar" e "Para aprovar" são a MESMA coluna do Kanban
-// ("Escolha sua proposta"), separadas por um fato deste navegador: o cliente já
-// abriu o mapa comparativo daquela cotação (`markCompared`, gravado pelo
-// detalhe). Cotação em COTANDO com proposta fica em "Em cotação": o detalhe dela
-// é a tela de preparo, sem o mapa comparativo, e o botão "Comparar" levaria a
-// outro lugar.
+// "Prontas para decidir" é UM bloco só, de propósito: comparar e aprovar
+// acontecem no mesmo mapa do detalhe, e não existe dado que separe "ainda não
+// comparou" de "já comparou, falta aprovar". Uma regra baseada no que foi aberto
+// neste navegador chegou a existir e foi removida em 08/12/2026: não a
+// reintroduza sem uma marca de leitura vinda do servidor.
 //
-// APROVADA_PELO_CLIENTE fica fora das duas pela mesma razão que fica fora do
+// Cotação em COTANDO com proposta fica em "Em cotação": o detalhe dela é a tela
+// de preparo, sem o mapa comparativo, e o botão "Comparar" levaria a outro lugar.
+//
+// APROVADA_PELO_CLIENTE fica fora de "Prontas para decidir" pela mesma razão que fica fora do
 // Kanban (`cotacoes/page.tsx`): o cliente já decidiu, e ela é contada em
 // Aprovadas.
 //
@@ -55,7 +56,7 @@ export const APPROVED_WINDOW_DAYS = 30;
 /** Quantas linhas cada etapa mostra antes do "Ver todas". */
 export const MY_DAY_ROWS = 3;
 
-export type MyDayStageId = 'em_cotacao' | 'comparar' | 'aprovar' | 'aprovadas';
+export type MyDayStageId = 'em_cotacao' | 'decidir' | 'aprovadas';
 
 export interface MyDayStage<Q> {
   id: MyDayStageId;
@@ -77,11 +78,9 @@ const newestFirst = (a: string | null, b: string | null) => (b ?? '').localeComp
 export function groupMyDay<Q extends Row>(input: {
   buckets: Partial<Record<PortalBucketKey, Q[]>>;
   approved: Q[];
-  /** Ids cujo mapa comparativo já foi aberto neste navegador. */
-  compared: readonly string[];
   today: string;
 }): MyDayStage<Q>[] {
-  const { buckets, approved, compared, today } = input;
+  const { buckets, approved, today } = input;
   const deciding = (buckets.aguardando_aprovacao ?? []).filter((q) => q.state !== 'APROVADA_PELO_CLIENTE');
   const byCreated = (a: Q, b: Q) => newestFirst(a.created_at, b.created_at);
   const limit = new Date(today + 'T12:00:00Z').getTime() - APPROVED_WINDOW_DAYS * DAY_MS;
@@ -100,8 +99,7 @@ export function groupMyDay<Q extends Row>(input: {
         ...(buckets.buscando_propostas ?? []).slice().sort(byCreated),
       ],
     },
-    { id: 'comparar', rows: deciding.filter((q) => !compared.includes(q.id)).sort(byCreated) },
-    { id: 'aprovar', rows: deciding.filter((q) => compared.includes(q.id)).sort(byCreated) },
+    { id: 'decidir', rows: deciding.slice().sort(byCreated) },
     { id: 'aprovadas', rows: recent },
   ];
 }
@@ -112,25 +110,6 @@ export const COMPARE_ANCHOR = 'comparar';
 /** Detalhe da cotação já na comparação, voltando para o Meu dia. */
 export function compareHref(id: string): string {
   return `/portal/cotacao/${id}?retorno=${encodeURIComponent('/portal/cotacoes?tab=meu-dia')}#${COMPARE_ANCHOR}`;
-}
-
-// ------------------------------------------------- comparativo já aberto ---
-// Só neste navegador. Lista de ids, a mais recente por último, com teto: é
-// marca de leitura, não histórico.
-
-export const COMPARED_STORE_NAME = 'quotation-compared';
-const COMPARED_MAX = 200;
-
-export function parseCompared(raw: string | null): string[] {
-  return decodeDemoValue<string[]>(raw, [], (v) =>
-    Array.isArray(v) ? Array.from(new Set(v.filter((x): x is string => typeof x === 'string'))) : [],
-  );
-}
-
-/** A lista com `id` acrescentado; a mesma referência se ele já estava lá. */
-export function withCompared(list: readonly string[], id: string): readonly string[] {
-  if (list.includes(id)) return list;
-  return [...list, id].slice(-COMPARED_MAX);
 }
 
 // ------------------------------------------------------ avisos de cotação ---

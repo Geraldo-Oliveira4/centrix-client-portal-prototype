@@ -16,7 +16,6 @@ import { relocateBucketsV2, type QuotationReviewStore } from '../../_shared/demo
 import { setDemoValue, useDemoValue } from '../../_shared/demo/use-demo-store';
 import type { LocalRequest } from '../lib/repeat-model';
 import {
-  COMPARED_STORE_NAME,
   COMPARE_THRESHOLDS,
   MY_DAY_ROWS,
   QUOTATION_NOTICES,
@@ -24,14 +23,13 @@ import {
   approvedOn,
   compareHref,
   groupMyDay,
-  parseCompared,
   parseQuotationNotices,
   type MyDayStageId,
   type QuotationNotices,
 } from '../lib/my-day-model';
 
 /**
- * "Meu dia" da Home de Cotação: só o que pede ação do cliente, em quatro
+ * "Meu dia" da Home de Cotação: só o que pede ação do cliente, em três
  * etapas. A regra de cada etapa mora em `lib/my-day-model.ts`; aqui só se
  * desenha. Comparar NÃO acontece nesta tela: o botão leva ao mapa comparativo
  * do detalhe (`#comparar`), o mesmo de sempre.
@@ -46,14 +44,9 @@ const STAGES: Record<
     empty: 'Nenhuma cotação em andamento.',
     more: { href: '/portal/cotacoes?tab=funil', label: (n) => `Ver as ${n} no Kanban` },
   },
-  comparar: {
-    title: 'Prontas para comparar',
-    empty: 'Nenhuma proposta nova para comparar.',
-    more: { href: '/portal/cotacoes?tab=funil', label: (n) => `Ver as ${n} no Kanban` },
-  },
-  aprovar: {
-    title: 'Para aprovar',
-    empty: 'Nada esperando a sua aprovação. Depois de abrir o comparativo, a cotação fica aqui até você escolher.',
+  decidir: {
+    title: 'Prontas para decidir',
+    empty: 'Nenhuma cotação esperando a sua escolha.',
     more: { href: '/portal/cotacoes?tab=funil', label: (n) => `Ver as ${n} no Kanban` },
   },
   aprovadas: {
@@ -62,6 +55,11 @@ const STAGES: Record<
     more: { href: '/portal/cotacoes?tab=aprovadas', label: (n) => `Ver as ${n} aprovadas` },
   },
 };
+
+// Uma coluna por bloco no desktop (lg): texto e ação empilham, senão a ação
+// espreme a rota. Entre sm e lg os blocos ocupam a largura toda e ficam lado a lado.
+const ROW_CLASS =
+  'flex flex-col gap-2 border-t py-4 first:border-t-0 first:pt-0 sm:flex-row sm:items-center sm:justify-between lg:flex-col lg:items-start lg:justify-start';
 
 const proposalCount = (q: PortalQuotation) => q.proposals?.length || q.proposals_count || 0;
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
@@ -81,8 +79,8 @@ function Row({
   action: { href: string; label: string };
 }) {
   return (
-    <li className="flex flex-col gap-2 border-t py-4 first:border-t-0 first:pt-0 sm:flex-row sm:items-center sm:justify-between">
-      <div className="min-w-0 space-y-1">
+    <li className={ROW_CLASS}>
+      <div className="min-w-0 max-w-full space-y-1 lg:w-full">
         <p className="portal-body flex flex-wrap items-center gap-2 font-medium">
           <span>{q.reference}</span>
           <ClientReferenceTag value={q.client_reference} />
@@ -115,7 +113,7 @@ function StageCard({
   const stage = STAGES[id];
   const headingId = `meu-dia-${id}`;
   return (
-    <section className="portal-card flex flex-col gap-4 p-6" aria-labelledby={headingId}>
+    <section className="portal-card flex h-full flex-col gap-4 p-6" aria-labelledby={headingId}>
       <header className="flex items-center justify-between gap-2">
         <h2 id={headingId} className="portal-h3">
           {stage.title}
@@ -126,7 +124,7 @@ function StageCard({
       </header>
       {count === 0 ? <p className="portal-small text-portal-neutral">{stage.empty}</p> : children}
       {count > MY_DAY_ROWS && (
-        <Link href={stage.more.href} className="portal-small text-brand-indigo underline underline-offset-2">
+        <Link href={stage.more.href} className="portal-small mt-auto text-brand-indigo underline underline-offset-2">
           {stage.more.label(count)}
         </Link>
       )}
@@ -178,9 +176,18 @@ function QuotationNoticesCard() {
           </li>
         ))}
       </ul>
-      <p className="portal-small text-portal-neutral">
-        Fica salvo neste navegador. Nesta demonstração nenhum aviso é enviado.
-      </p>
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+        <p className="portal-small text-portal-neutral">
+          Fica salvo neste navegador. Nesta demonstração nenhum aviso é enviado.
+        </p>
+        <Link
+          href="/portal/preferencias/alertas"
+          className="portal-small inline-flex shrink-0 items-center gap-1 font-medium text-brand-indigo underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          Mais preferências
+          <ArrowRight className="h-4 w-4" aria-hidden="true" />
+        </Link>
+      </div>
     </section>
   );
 }
@@ -197,7 +204,6 @@ export function MyDayTab({
   localRequests?: LocalRequest[];
 }) {
   const [today] = useState(() => demoToday(typeof window === 'undefined' ? '' : window.location.search));
-  const compared = useDemoValue(COMPARED_STORE_NAME, parseCompared);
   const { shipments } = useMyShipments();
   // A MESMA realocação da V2 que o Kanban usa: "de quem é a vez" tem de dar a
   // mesma resposta nas duas abas.
@@ -206,10 +212,9 @@ export function MyDayTab({
       groupMyDay({
         buckets: relocateBucketsV2(data.buckets, reviews) as PortalQuotationsResponse['buckets'],
         approved,
-        compared,
         today,
       }),
-    [data.buckets, reviews, approved, compared, today],
+    [data.buckets, reviews, approved, today],
   );
   const shipmentOf = (q: PortalQuotation) => shipments?.find((s) => s.quotation_id === q.id);
 
@@ -228,22 +233,13 @@ export function MyDayTab({
         />
       );
     }
-    if (id === 'comparar')
+    if (id === 'decidir')
       return (
         <Row
           key={q.id}
           q={q}
-          status={`${plural(n, 'proposta chegou', 'propostas chegaram')}`}
-          action={{ href: compareHref(q.id), label: 'Comparar propostas' }}
-        />
-      );
-    if (id === 'aprovar')
-      return (
-        <Row
-          key={q.id}
-          q={q}
-          status={`Comparativo visto · ${plural(n, 'proposta', 'propostas')} · falta escolher`}
-          action={{ href: compareHref(q.id), label: 'Escolher e aprovar' }}
+          status={`${plural(n, 'proposta recebida', 'propostas recebidas')} · falta escolher`}
+          action={{ href: compareHref(q.id), label: 'Comparar e escolher' }}
         />
       );
     const shipment = shipmentOf(q);
@@ -265,7 +261,7 @@ export function MyDayTab({
   const drafts = localRequests;
   return (
     <div className="space-y-4">
-      <div className="grid gap-4 lg:grid-cols-2 lg:items-start">
+      <div className="grid gap-4 lg:grid-cols-3">
         {stages.map((stage) => {
           const extra = stage.id === 'em_cotacao' ? drafts.length : 0;
           const quotationRows = stage.rows.slice(0, Math.max(0, MY_DAY_ROWS - Math.min(extra, MY_DAY_ROWS)));
@@ -274,11 +270,8 @@ export function MyDayTab({
               <ul>
                 {stage.id === 'em_cotacao' &&
                   drafts.slice(0, MY_DAY_ROWS).map((r) => (
-                    <li
-                      key={r.id}
-                      className="flex flex-col gap-2 border-t py-4 first:border-t-0 first:pt-0 sm:flex-row sm:items-center sm:justify-between"
-                    >
-                      <div className="min-w-0 space-y-1">
+                    <li key={r.id} className={ROW_CLASS}>
+                      <div className="min-w-0 max-w-full space-y-1 lg:w-full">
                         <p className="portal-body font-medium">{r.quote.po || 'Nova solicitação'}</p>
                         <p className="portal-small truncate text-portal-neutral">
                           {[r.quote.product, `${r.quote.origin} → ${r.quote.destination}`].filter(Boolean).join(' · ')}
