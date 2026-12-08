@@ -42,7 +42,8 @@ test('troca de fonte: as rotas de leitura do portal respondem no formato da API'
       `coluna ${bucket} tem cotação`,
     );
   }
-  assert.equal(quotations.total, 20);
+  // 22: as cotações 21 (cenário aéreo da PO da 0016) e 22 (cotando, sem proposta), da Visão geral.
+  assert.equal(quotations.total, 22);
 
   const shipments = b.handle('GET', '/portal/shipments?x=1').data as {
     items: { id: string }[];

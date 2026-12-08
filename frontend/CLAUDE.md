@@ -2582,37 +2582,58 @@ A implementação anterior de `lib/control-tower.ts` e seus testes continuam dis
 
 ### Minhas Cotações — Funil, Histórico, Aprovadas e Reprovadas (`/portal/cotacoes/`)
 
-**Desde 08/12/2026 a Home de Cotação abre em "Meu dia"** e as abas são, nesta
-ordem: **Meu dia** (padrão) · **Kanban** (o Funil de sempre, só o rótulo mudou;
+**Desde 08/12/2026 a Home de Cotação abre em "Visão geral"** (desenho "A3 ·
+Resolver na home"; foi "Meu dia" no PR #41) e as abas são, nesta ordem:
+**Visão geral** (padrão, slug `visao-geral`) · **Kanban** (o Funil de sempre;
 slug `funil`) · Aprovadas · Histórico. A aba sai de `resolveCotacoesTab`
-(`lib/my-day-model.ts`, puro e testado): sem `tab` abre o Meu dia; `?tab=funil`
-e `?destaque=<id>` (o cartão recém-enviado, link que nunca levou `tab`) abrem o
-Kanban; `fechadas`/`negadas` seguem no Histórico. Não confundir com o "Meu dia"
-da Central de trabalho (`/portal/visao-geral`), que é outra tela.
+(`lib/overview-model.ts`, puro e testado): sem `tab` abre a Visão geral, e
+`?tab=meu-dia` também (link antigo); `?tab=funil` e `?destaque=<id>` abrem o
+Kanban; `fechadas`/`negadas` seguem no Histórico. **O "Meu dia" da Central de
+trabalho (`/portal/visao-geral`) é outra tela e não mudou.**
 
-- **Três etapas**, regra em `groupMyDay` sobre os baldes JÁ realocados pela V2
-  (`relocateBucketsV2`, o mesmo do Kanban): Em cotação (`aguardando_dados` +
-  `buscando_propostas`), Prontas para decidir (`aguardando_aprovacao` sem
-  `APROVADA_PELO_CLIENTE`) e Aprovadas nos últimos 30 dias (a mesma lista da aba
-  Aprovadas, por `closed_at`). No desktop as três ficam lado a lado
-  (`lg:grid-cols-3`), mesma altura, sem célula vazia.
-- **Comparar e aprovar são UM bloco.** Até 08/12/2026 havia "Prontas para
-  comparar" e "Para aprovar", separadas por uma marca deste navegador (o detalhe
-  gravava `quotation-compared` ao mostrar o mapa). Foi removida: nenhum dado do
-  backend separa as duas etapas, e uma regra local fazia a mesma cotação mudar de
-  bloco conforme o navegador. Não reintroduza a divisão sem uma marca de leitura
-  vinda do servidor. COTANDO com proposta fica em "Em cotação" de propósito: o
-  detalhe dela é a tela de preparo, sem o mapa.
-- **O comparativo não tem segunda versão.** "Comparar e escolher" leva ao detalhe
-  com `#comparar` (`compareHref`); a seção do mapa tem esse `id` e o detalhe rola
-  até ela ao montar, porque a âncora nativa dispara antes do fetch. Nenhum preço
-  ou selo é calculado no Meu dia: `comparison-map-model.ts` segue a única fonte.
-- **Sem bloco de rotas nem de histórico de fretes** — o mock "A3 · Resolver na
-  home" tinha; a Home não traz.
-- **Avisos de cotação** (três interruptores e "a partir de N propostas") ficam
-  em `quotation-notices`, só neste navegador; nenhum aviso é enviado e o texto
-  da tela diz isso. O link "Mais preferências" leva a
-  `/portal/preferencias/alertas` (canais e horário dos alertas), que já existia.
+Regras em `lib/overview-model.ts`; o componente (`components/overview-tab.tsx`)
+só desenha. Tudo sobre os baldes JÁ realocados pela V2 (`relocateBucketsV2`, o
+mesmo do Kanban), por isso os números batem com as colunas:
+
+- **Topo**: "N cotações no total" (ids distintos + rascunhos locais),
+  "Atualizar" (revalida cotações e embarques), "Buscar cotação" (o
+  `PortalSearchInput`; `matchesOverviewSearch`: número da cotação ou do PO, sem
+  separador; termo só com dígitos curto compara o número inteiro) e o filtro de
+  empresa, só para cliente com mais de um CNPJ.
+- **Empresa / CNPJ é DEMONSTRAÇÃO** (`_shared/demo/client-companies.ts`): o
+  payload não tem empresa importadora em lugar nenhum. Duas unidades fictícias do
+  "Cliente Demo", **sem número de CNPJ** (repo público). A empresa de cada
+  cotação é a salva na faixa (store `quotation-importer`), nenhuma em
+  AGUARDANDO_DADOS, e as demais por paridade do número (ilustrativo e estável).
+  O Funil não tinha filtro de empresa para reaproveitar.
+- **Faixa "falta o CNPJ do importador"**: uma por cotação em `aguardando_dados`
+  sem empresa. "Salvar" grava só no store local, a cotação NÃO muda de coluna, e
+  a própria faixa diz que é simulado. Fica na tela como confirmação ("CNPJ
+  salvo · Pedido … segue para os agentes" + "Ver pedido completo") até sair.
+- **"N aguardam a sua aprovação"** (`aguardando_aprovacao` sem
+  `APROVADA_PELO_CLIENTE`). Cotações com o MESMO PO viram um cartão "N cenários"
+  (`groupScenarios`, PO normalizado); máx. 3 cartões + "Ver as N cotações".
+  Recomendada e menor custo saem de `decisionSummary`, que só LÊ
+  `pickRecommendation` + `buildComparisonMap`: nenhuma regra de preço aqui. As
+  propostas são as do detalhe (`useMyQuotation`, as ilustrativas da V2 e só as
+  liberadas). "Aprovar esta" -> Confirmar/Cancelar -> "Aprovada", pelas MESMAS
+  portas do detalhe (`approveProposal` ou a aprovação ilustrativa). Aprovar um
+  cenário NÃO fecha o outro: ele continua aberto no backend e no Kanban.
+  Validade "Vence hoje/amanhã" destacada (`validityBadge`).
+- **"N aguardam propostas"** (`buscando_propostas`): "R de C agentes
+  responderam" (C = agentes do RFQ; sem lista, os agentes ativos do cliente) e
+  "Pronta para comparar" com propostas válidas >= o limite do aviso "Comparativo
+  pronto" (mínimo 2). "Configurar avisos" rola até o bloco Avisos de cotação.
+- **"N aprovadas nos últimos 30 dias"**: preço da aprovada, chegada na fábrica
+  (`approvedArrival` = `arrivalDate` do mapa, base prontidão ou dia da
+  aprovação) e status do embarque (`shipmentStatus`, sobre `estado`).
+- **Sem bloco de rotas nem de histórico de fretes** (o desenho tinha; fora do
+  escopo). **Avisos de cotação** iguais ao #41 (`quotation-notices`, só neste
+  navegador, "Mais preferências").
+- Fixtures offline da demonstração (08/12/2026): exportador, modal e contêiner
+  em 16/17/18, a COT-2026-0017 com validade de 1 dia, a 0018 com propostas, a
+  **0021** (cenário aéreo do PO da 0016) e a **0022** (cotando, sem proposta).
+  `offline-backend.test.ts` conta 22.
 
 Quatro abas, nesta ordem (até 08/12/2026; ver acima). **Funil** = cotação em andamento; **Histórico** =
 cotação fechada, só leitura. Nenhuma coluna de cotação fechada no kanban, nenhum

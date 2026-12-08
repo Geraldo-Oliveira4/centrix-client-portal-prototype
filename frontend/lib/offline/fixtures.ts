@@ -368,6 +368,18 @@ interface ActiveQuotationSpec {
   /** Carga declarada, em pallets. Sem isto a cotação fica sem `totals`. */
   cargo?: { pallets: number; weightKg: number };
   declineReason?: string;
+  /** Exportador (fictício). Ausente: `null`, como no payload que não o traz. */
+  exporter?: string;
+  modal?: 'MARITIMO' | 'AEREO';
+  tipoEmbarque?: 'FCL' | 'LCL';
+  /** Contêiner da cotação FCL; vira uma linha de `equipments`. */
+  container?: 'HIGH_CUBE_40' | 'STANDARD_20' | 'STANDARD_40';
+  /** PO de outra cotação: dois cenários (marítimo e aéreo) do mesmo pedido. */
+  sharesPoWith?: number;
+  /** Destino de verdade do aéreo (aeroporto), no lugar de `destination`. */
+  airport?: { origin: string; destination: string };
+  /** Validade das propostas em dias a partir de hoje (padrão: a do conjunto de demonstração). */
+  validityDays?: number;
 }
 
 // Cinco cotações a mais, para o Funil ter as três colunas e o Histórico ter uma
@@ -389,6 +401,10 @@ const ACTIVE_QUOTATIONS: ActiveQuotationSpec[] = [
     needBy: '2027-01-05',
     // "Dados da solicitação" mostra "2 pallets, 850 kg" (só esta cotação).
     cargo: { pallets: 2, weightKg: 850 },
+    exporter: 'Fornecedor Exemplo Ásia',
+    modal: 'MARITIMO',
+    tipoEmbarque: 'FCL',
+    container: 'HIGH_CUBE_40',
   },
   {
     ref: 17,
@@ -398,6 +414,11 @@ const ACTIVE_QUOTATIONS: ActiveQuotationSpec[] = [
     destination: 'Itajaí',
     createdDaysAgo: 4,
     withProposals: true,
+    exporter: 'Fornecedor Exemplo Europa',
+    modal: 'MARITIMO',
+    tipoEmbarque: 'LCL',
+    // Visão geral de Cotações (08/12/2026): a proposta que vence amanhã.
+    validityDays: 1,
   },
   {
     ref: 18,
@@ -406,6 +427,13 @@ const ACTIVE_QUOTATIONS: ActiveQuotationSpec[] = [
     origin: 'Busan, Coreia do Sul',
     destination: 'Santos',
     createdDaysAgo: 2,
+    // Visão geral (08/12/2026): ainda cotando, mas com duas propostas já na
+    // mesa, o que basta para abrir o comparativo ("Pronta para comparar").
+    withProposals: true,
+    exporter: 'Fornecedor Exemplo Ásia',
+    modal: 'MARITIMO',
+    tipoEmbarque: 'FCL',
+    container: 'STANDARD_20',
   },
   {
     ref: 19,
@@ -426,7 +454,52 @@ const ACTIVE_QUOTATIONS: ActiveQuotationSpec[] = [
     withProposals: true,
     declineReason: 'PRECO',
   },
+  // VISÃO GERAL DE COTAÇÕES (08/12/2026), desenho "A3 · Resolver na home".
+  // O cenário aéreo do MESMO pedido da COT-2026-0016: a Visão geral agrupa os
+  // dois em "2 cenários". Mesmas datas fixas da 0016.
+  {
+    ref: 21,
+    state: 'ENVIADA_CLIENTE',
+    product: 'Rolamentos industriais',
+    origin: 'Shanghai, China',
+    destination: 'Santos',
+    createdDaysAgo: 6,
+    withProposals: true,
+    readyOn: '2026-12-08',
+    needBy: '2027-01-05',
+    exporter: 'Fornecedor Exemplo Ásia',
+    modal: 'AEREO',
+    sharesPoWith: 16,
+    airport: { origin: 'Xangai (PVG)', destination: 'Campinas (Viracopos)' },
+  },
+  // Ainda cotando e sem proposta nenhuma: "Aguardando agentes".
+  {
+    ref: 22,
+    state: 'COTANDO',
+    product: 'Válvulas de controle',
+    origin: 'Gênova, Itália',
+    destination: 'Santos',
+    createdDaysAgo: 1,
+    exporter: 'Fornecedor Exemplo Europa',
+    modal: 'MARITIMO',
+    tipoEmbarque: 'FCL',
+    container: 'STANDARD_40',
+  },
 ];
+
+/** Propostas de um cenário aéreo: a mesma dupla de agentes, mais cara e muito mais rápida. */
+const AIR_TRANSIT_DAYS: Record<string, number> = { 'demo-agent-alpha': 6, 'demo-agent-gamma': 4 };
+function airProposal(p: PortalProposal): PortalProposal {
+  const factor = 3.4;
+  return {
+    ...p,
+    total_brl: Math.round(p.total_brl * factor),
+    total_value: Math.round(p.total_value * factor),
+    freight_value: Math.round((p.freight_value ?? p.total_value) * factor),
+    transit_time: AIR_TRANSIT_DAYS[p.agent_id ?? ''] ?? p.transit_time,
+    carrier: null,
+  };
+}
 
 export interface OfflineFixtures {
   today: string;
@@ -460,7 +533,12 @@ export function buildOfflineFixtures(today: string): OfflineFixtures {
 
   const active: PortalQuotation[] = ACTIVE_QUOTATIONS.map((spec) => {
     const id = 'offline-quote-' + spec.ref;
-    const proposals = spec.withProposals ? offlineProposalsFor(id, today) : [];
+    const proposals = (spec.withProposals ? offlineProposalsFor(id, today) : [])
+      .map((p) => (spec.modal === 'AEREO' ? airProposal(p) : p))
+      .map((p) =>
+        spec.validityDays != null ? { ...p, validity: addDays(today, spec.validityDays) } : p,
+      );
+    const poRef = spec.sharesPoWith ?? spec.ref;
     const cheapest = proposals.reduce<PortalProposal | undefined>(
       (best, p) => (!best || p.total_brl < best.total_brl ? p : best),
       undefined,
@@ -473,10 +551,23 @@ export function buildOfflineFixtures(today: string): OfflineFixtures {
       state: spec.state,
       data_cotacao: date(-spec.createdDaysAgo),
       origin: spec.missingData ? null : spec.origin,
-      porto_embarque: spec.origin.split(',')[0],
-      porto_destino: [spec.destination],
+      porto_embarque: spec.airport ? null : spec.origin.split(',')[0],
+      porto_destino: spec.airport ? [] : [spec.destination],
+      ...(spec.airport
+        ? {
+            aeroporto_embarque: spec.airport.origin,
+            aeroporto_destino: [spec.airport.destination],
+          }
+        : {}),
+      ...(spec.modal ? { modal: spec.modal } : {}),
+      ...(spec.modal === 'AEREO'
+        ? { tipo_embarque: null }
+        : spec.tipoEmbarque
+          ? { tipo_embarque: spec.tipoEmbarque }
+          : {}),
+      exporter_name: spec.exporter ?? null,
       product: spec.product,
-      client_reference: 'PO-' + (4580 + spec.ref),
+      client_reference: 'PO-' + (4580 + poRef),
       data_prontidao: spec.missingData ? null : (spec.readyOn ?? date(12)),
       data_limite_necessidade: spec.needBy ?? null,
       ...(spec.cargo
@@ -500,6 +591,22 @@ export function buildOfflineFixtures(today: string): OfflineFixtures {
                 dimensao_unidade: 'CM' as const,
                 volume_m3: null,
                 inspecao_iof: null,
+                created_at: date(-spec.createdDaysAgo) + 'T12:00:00Z',
+              },
+            ],
+          }
+        : {}),
+      ...(spec.container
+        ? {
+            equipments: [
+              {
+                id: id + ':equipment-1',
+                quotation_id: id,
+                quantity: 1,
+                tipo_container: spec.container,
+                volume_m3: null,
+                peso_bruto: null,
+                peso_unidade: 'KG' as const,
                 created_at: date(-spec.createdDaysAgo) + 'T12:00:00Z',
               },
             ],

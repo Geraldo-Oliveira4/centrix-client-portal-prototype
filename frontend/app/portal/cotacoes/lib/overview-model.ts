@@ -1,0 +1,397 @@
+// "Visão geral" da Home de Cotação (/portal/cotacoes), desenho "A3 · Resolver
+// na home" (08/12/2026). Substitui o "Meu dia" do PR #41 com o mesmo lugar (a
+// primeira aba, a que abre por padrão) e o conteúdo do desenho aprovado. Não
+// confundir com o "Meu dia" da Central de trabalho (/portal/visao-geral), que é
+// outra tela e não muda.
+//
+// De onde vem cada bloco (baldes JÁ realocados pela V2, os mesmos do Kanban, por
+// isso os números batem com as colunas):
+//
+//   faixa "dado que falta"      aguardando_dados        ("Preencher detalhes")
+//   X aguardam a sua aprovação  aguardando_aprovacao    ("Escolha sua proposta")
+//   X aguardam propostas        buscando_propostas      ("Aguardando agentes")
+//   X aprovadas (30 dias)       a lista da aba Aprovadas, aprovada nos últimos 30 dias
+//
+// APROVADA_PELO_CLIENTE fica fora de "aguardam a sua aprovação" pela mesma razão
+// que fica fora do Kanban (`cotacoes/page.tsx`): o cliente já decidiu.
+//
+// NENHUM PREÇO É ESCOLHIDO AQUI. A recomendada e a de menor custo saem de
+// `pickRecommendation` + `buildComparisonMap` (`cotacao/lib/comparison-map-model.ts`),
+// a mesma fonte do mapa comparativo do detalhe. Este módulo só lê as colunas.
+//
+// PURO, sem `@/` (node --test).
+
+import { decodeDemoValue } from '../../_shared/demo/demo-store.ts';
+import {
+  arrivalDate,
+  buildComparisonMap,
+  pickRecommendation,
+  type MapProposal,
+} from '../../cotacao/lib/comparison-map-model.ts';
+import type { PortalBucketKey, PortalQuotation } from '../../../../types/portal';
+
+// ---------------------------------------------------------------- abas ---
+
+export const OVERVIEW_TAB = 'visao-geral';
+export type CotacoesTab = typeof OVERVIEW_TAB | 'funil' | 'aprovadas' | 'historico';
+
+/**
+ * A aba a partir da URL. Sem `tab`, abre a Visão geral. Os links antigos
+ * continuam onde estavam: `?tab=meu-dia` (o nome até 08/12/2026) abre a Visão
+ * geral, `?tab=funil` o Kanban, `fechadas`/`negadas` o Histórico, e
+ * `?destaque=<id>` (o cartão recém-enviado, que só existe no Kanban) também
+ * abre o Kanban, porque esse link nunca levou `tab`.
+ */
+export function resolveCotacoesTab(params: { get(name: string): string | null }): CotacoesTab {
+  const tab = params.get('tab') || '';
+  if (tab === OVERVIEW_TAB || tab === 'meu-dia') return OVERVIEW_TAB;
+  if (tab === 'aprovadas') return 'aprovadas';
+  if (['historico', 'fechadas', 'negadas'].includes(tab)) return 'historico';
+  if (tab === 'funil' || tab === 'kanban' || params.get('destaque')) return 'funil';
+  return OVERVIEW_TAB;
+}
+
+export const OVERVIEW_HREF = `/portal/cotacoes?tab=${OVERVIEW_TAB}`;
+
+/** Âncora da seção de comparação no detalhe (`/portal/cotacao/[id]`). */
+export const COMPARE_ANCHOR = 'comparar';
+
+/** Detalhe da cotação, voltando para a Visão geral. */
+export function detailHref(id: string): string {
+  return `/portal/cotacao/${id}?retorno=${encodeURIComponent(OVERVIEW_HREF)}`;
+}
+
+/** Detalhe da cotação já no mapa comparativo, voltando para a Visão geral. */
+export function compareHref(id: string): string {
+  return `${detailHref(id)}#${COMPARE_ANCHOR}`;
+}
+
+/** Âncora do bloco Avisos de cotação, destino do "Configurar avisos". */
+export const NOTICES_ANCHOR = 'avisos-de-cotacao';
+
+// -------------------------------------------------------------- blocos ---
+
+export const APPROVED_WINDOW_DAYS = 30;
+/** Quantos itens cada bloco mostra antes do "Ver as N". */
+export const OVERVIEW_ROWS = 3;
+
+type Row = Pick<PortalQuotation, 'id' | 'state' | 'closed_at' | 'updated_at' | 'created_at'>;
+
+const DAY_MS = 86_400_000;
+const dayOf = (iso: string | null | undefined) => (iso ? iso.slice(0, 10) : null);
+const toMs = (day: string) => new Date(day + 'T12:00:00Z').getTime();
+
+/** Quando a aprovação aconteceu: o fechamento, senão a última atualização. */
+export function approvedOn(q: Pick<PortalQuotation, 'closed_at' | 'updated_at'>): string | null {
+  return dayOf(q.closed_at) ?? dayOf(q.updated_at);
+}
+
+const newestFirst = (a: string | null, b: string | null) => (b ?? '').localeCompare(a ?? '');
+
+export interface OverviewGroups<Q> {
+  missing: Q[];
+  deciding: Q[];
+  waiting: Q[];
+  approved: Q[];
+}
+
+export function groupOverview<Q extends Row>(input: {
+  buckets: Partial<Record<PortalBucketKey, Q[]>>;
+  approved: Q[];
+  today: string;
+}): OverviewGroups<Q> {
+  const { buckets, approved, today } = input;
+  const byCreated = (a: Q, b: Q) => newestFirst(a.created_at, b.created_at);
+  const limit = toMs(today) - APPROVED_WINDOW_DAYS * DAY_MS;
+  return {
+    missing: (buckets.aguardando_dados ?? []).slice().sort(byCreated),
+    deciding: (buckets.aguardando_aprovacao ?? [])
+      .filter((q) => q.state !== 'APROVADA_PELO_CLIENTE')
+      .sort(byCreated),
+    waiting: (buckets.buscando_propostas ?? []).slice().sort(byCreated),
+    approved: approved
+      .filter((q) => {
+        const day = approvedOn(q);
+        return !!day && day <= today && toMs(day) >= limit;
+      })
+      .sort((a, b) => newestFirst(approvedOn(a), approvedOn(b))),
+  };
+}
+
+// --------------------------------------------------- busca e empresa ---
+
+const digits = (v: string) => v.replace(/\D+/g, '');
+const fold = (v: string) => v.toLocaleLowerCase('pt-BR').replace(/[\s./_-]+/g, '');
+
+/**
+ * "Buscar cotação": pelo número da cotação (COT-2026-0016, 0016, 16) ou do
+ * pedido (PO-4596, 4596). Só números e letras contam; separador não.
+ */
+export function matchesOverviewSearch(
+  q: Pick<PortalQuotation, 'reference' | 'client_reference'>,
+  query: string,
+): boolean {
+  const term = query.trim();
+  if (!term) return true;
+  const fields = [q.reference, q.client_reference ?? ''];
+  // Com letra ("COT-2026-0016", "po4596"): trecho do texto, sem separador.
+  if (/[a-zà-ú]/i.test(term)) return fields.some((f) => fold(f).includes(fold(term)));
+  const n = digits(term);
+  if (!n) return false;
+  // Três dígitos ou mais: trecho do número. Menos que isso: o número curto da
+  // cotação ou do pedido ("16" acha COT-2026-0016, não toda referência com 16).
+  return fields.some((f) => {
+    const d = digits(f);
+    if (!d) return false;
+    return n.length >= 3 ? d.includes(n) : Number(d.slice(-4)) === Number(n);
+  });
+}
+
+/** Filtro de empresa: `''` é "Todas as empresas". Cotação sem empresa só aparece em "Todas". */
+export function matchesCompany(company: string | null, selected: string): boolean {
+  return !selected || company === selected;
+}
+
+// ------------------------------------------------------------ cenários ---
+
+export interface ScenarioGroup<Q> {
+  /** O pedido (PO) normalizado, ou o id da cotação quando ela não tem PO. */
+  key: string;
+  quotations: Q[];
+}
+
+/**
+ * Cotações do MESMO pedido viram um cartão com "N cenários" (ex.: marítimo e
+ * aéreo da mesma PO). A chave é a PO sem separadores e sem caixa; cotação sem PO
+ * fica sozinha. A ordem dos grupos é a da primeira cotação de cada um, e dentro
+ * do grupo a ordem de entrada é mantida.
+ */
+export function groupScenarios<Q extends Pick<PortalQuotation, 'id' | 'client_reference'>>(
+  rows: readonly Q[],
+): ScenarioGroup<Q>[] {
+  const groups = new Map<string, ScenarioGroup<Q>>();
+  for (const q of rows) {
+    const po = q.client_reference ? fold(q.client_reference) : '';
+    const key = po ? `po:${po}` : `id:${q.id}`;
+    const g = groups.get(key) ?? { key, quotations: [] };
+    g.quotations.push(q);
+    groups.set(key, g);
+  }
+  return Array.from(groups.values());
+}
+
+// ---------------------------------------------- recomendada x menor custo ---
+
+export interface DecisionOption<P> {
+  proposal: P;
+  /** `AAAA-MM-DD`, a mesma "Chegada prevista" do mapa. */
+  arrival: string | null;
+  onTime: boolean | null;
+}
+
+export interface DecisionSummary<P> {
+  recommended: DecisionOption<P> | null;
+  /** A de menor custo, só quando é OUTRA que não a recomendada. */
+  cheapest: DecisionOption<P> | null;
+  /** A recomendada também é a de menor custo (e havia com quem comparar). */
+  sameAsCheapest: boolean;
+  /** Propostas que podem ser escolhidas. */
+  validCount: number;
+}
+
+/**
+ * A recomendada e a de menor custo de UMA cotação, lidas do mapa comparativo.
+ * `pickRecommendation` decide a recomendada (a necessidade de chegada vem antes
+ * do custo); `buildComparisonMap` marca a mais barata e calcula a chegada. Nada
+ * é recalculado aqui.
+ */
+export function decisionSummary<P extends MapProposal>(
+  proposals: readonly P[],
+  options: {
+    today: string;
+    readyDate?: string | null;
+    needBy?: string | null;
+    apiRecommendedId?: string | null;
+  },
+): DecisionSummary<P> {
+  const list = [...proposals];
+  const recommendedId = pickRecommendation({
+    proposals: list,
+    readyDate: options.readyDate,
+    needDate: options.needBy,
+    apiRecommendedId: options.apiRecommendedId,
+    today: options.today,
+  });
+  const map = buildComparisonMap(list, {
+    recommendedId,
+    today: options.today,
+    readyDate: options.readyDate,
+    needBy: options.needBy,
+    historyOf: () => null,
+  });
+  const valid = map.columns.filter((c) => !c.issue);
+  const option = (c: (typeof map.columns)[number]): DecisionOption<P> => ({
+    proposal: c.proposal,
+    arrival: c.arrival,
+    onTime: c.onTime,
+  });
+  const rec = map.columns.find((c) => c.recommended) ?? null;
+  const cheap = valid.find((c) => c.cheapest) ?? null;
+  return {
+    recommended: rec ? option(rec) : null,
+    cheapest: cheap && rec && !rec.cheapest ? option(cheap) : null,
+    sameAsCheapest: !!rec && rec.cheapest,
+    validCount: valid.length,
+  };
+}
+
+export interface ValidityBadge {
+  label: string;
+  /** Vence hoje ou amanhã: a tela destaca. */
+  urgent: boolean;
+}
+
+/** "Vence amanhã", "Vence hoje", "Válida até 24/12"; `null` sem data. */
+export function validityBadge(validity: string | null | undefined, today: string): ValidityBadge | null {
+  const day = dayOf(validity);
+  if (!day || !Number.isFinite(Date.parse(day))) return null;
+  const left = Math.round((toMs(day) - toMs(today)) / DAY_MS);
+  if (left < 0) return { label: 'Vencida', urgent: true };
+  if (left === 0) return { label: 'Vence hoje', urgent: true };
+  if (left === 1) return { label: 'Vence amanhã', urgent: true };
+  return { label: `Válida até ${day.slice(8, 10)}/${day.slice(5, 7)}`, urgent: false };
+}
+
+// ------------------------------------------------------ aguardam propostas ---
+
+/**
+ * "2 de 4 agentes responderam". Sem a lista de convidados (o RFQ não diz a
+ * quem foi), conta as propostas recebidas. Nunca diz menos convidados do que
+ * respostas.
+ */
+export function agentsAnswered(responded: number, invited: number): string {
+  const r = Math.max(0, responded);
+  if (invited <= 0) return r === 1 ? '1 proposta recebida' : `${r} propostas recebidas`;
+  const of = Math.max(invited, r);
+  return `${r} de ${of} ${of === 1 ? 'agente respondeu' : 'agentes responderam'}`;
+}
+
+/**
+ * "Pronta para comparar" quando já há propostas válidas suficientes para abrir o
+ * comparativo: o MESMO limite do aviso "Comparativo pronto, a partir de N
+ * propostas", para a tela e o aviso dizerem a mesma coisa.
+ */
+export function readyToCompare(validProposals: number, minProposals: number): boolean {
+  return validProposals >= Math.max(2, minProposals);
+}
+
+// --------------------------------------------------------------- aprovadas ---
+
+export type ShipmentStage =
+  | 'solicitado'
+  | 'aguardando_prontidao'
+  | 'coletado'
+  | 'analise_booking'
+  | 'embarcado'
+  | 'postergado'
+  | 'booking_divergente';
+
+const SHIPMENT_STATUS: Record<ShipmentStage, string> = {
+  solicitado: 'Booking solicitado',
+  aguardando_prontidao: 'Aguardando prontidão da carga',
+  coletado: 'Carga coletada',
+  analise_booking: 'Booking em análise',
+  embarcado: 'Em trânsito',
+  postergado: 'Embarque postergado',
+  booking_divergente: 'Booking divergente',
+};
+
+/** O status do embarque na linguagem da Visão geral; sem embarque, "Embarque a abrir". */
+export function shipmentStatus(estado: ShipmentStage | null | undefined): string {
+  return estado ? SHIPMENT_STATUS[estado] ?? 'Embarque em andamento' : 'Embarque a abrir';
+}
+
+/** A proposta aprovada: a vencedora do payload, a escolhida no overlay V2, ou a `best_proposal` de uma FECHADA. */
+export function approvedProposal<P extends { id: string; is_winner?: boolean | null }>(
+  q: { state: string; proposals?: P[] | null; best_proposal?: P | null },
+  overlayProposalId?: string | null,
+): P | null {
+  const list = q.proposals ?? [];
+  return (
+    list.find((p) => p.is_winner) ??
+    (overlayProposalId ? list.find((p) => p.id === overlayProposalId) : undefined) ??
+    (q.state === 'FECHADA' ? q.best_proposal ?? null : null)
+  );
+}
+
+// ------------------------------------------------------ avisos de cotação ---
+// Só neste navegador, no store de demonstração. Nenhum aviso é enviado.
+
+export const QUOTATION_NOTICES_STORE_NAME = 'quotation-notices';
+
+export const QUOTATION_NOTICES = [
+  {
+    id: 'comparativo',
+    label: 'Comparativo pronto',
+    hint: 'Aviso quando o comparativo puder ser aberto, sem precisar cobrar ninguém.',
+  },
+  {
+    id: 'vencendo',
+    label: 'Proposta vence em até 2 dias',
+    hint: 'Aviso antes de uma proposta expirar.',
+  },
+  {
+    id: 'aprovada',
+    label: 'Cotação aprovada e embarque criado',
+    hint: 'Aviso quando a aprovação vira embarque.',
+  },
+] as const;
+export type QuotationNoticeId = (typeof QUOTATION_NOTICES)[number]['id'];
+
+export const COMPARE_THRESHOLDS = [2, 3, 4] as const;
+
+export interface QuotationNotices {
+  on: Record<QuotationNoticeId, boolean>;
+  /** "Comparativo pronto" a partir de quantas propostas. */
+  minProposals: (typeof COMPARE_THRESHOLDS)[number];
+}
+
+export const DEFAULT_QUOTATION_NOTICES: QuotationNotices = {
+  on: { comparativo: true, vencendo: true, aprovada: true },
+  minProposals: 2,
+};
+
+export function normalizeQuotationNotices(raw: unknown): QuotationNotices {
+  const base = DEFAULT_QUOTATION_NOTICES;
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return { on: { ...base.on }, minProposals: base.minProposals };
+  const d = raw as { on?: unknown; minProposals?: unknown };
+  const on = d.on && typeof d.on === 'object' && !Array.isArray(d.on) ? (d.on as Record<string, unknown>) : {};
+  return {
+    on: Object.fromEntries(
+      QUOTATION_NOTICES.map(({ id }) => [id, typeof on[id] === 'boolean' ? on[id] : base.on[id]]),
+    ) as QuotationNotices['on'],
+    minProposals: (COMPARE_THRESHOLDS as readonly unknown[]).includes(d.minProposals)
+      ? (d.minProposals as QuotationNotices['minProposals'])
+      : base.minProposals,
+  };
+}
+
+export function parseQuotationNotices(raw: string | null): QuotationNotices {
+  return decodeDemoValue(raw, normalizeQuotationNotices(null), normalizeQuotationNotices);
+}
+
+/**
+ * Chegada na fábrica da proposta aprovada: a MESMA conta do mapa
+ * (`arrivalDate`: carga pronta + transit time). Sem data de prontidão, a base é
+ * o dia da aprovação, não hoje: a chegada de uma aprovação antiga não anda com
+ * o calendário. A proposta aprovada pode já ter vencido, e por isso não passa
+ * pelo `buildComparisonMap`, que descarta proposta vencida.
+ */
+export function approvedArrival(
+  q: Pick<PortalQuotation, 'data_prontidao' | 'closed_at' | 'updated_at'>,
+  proposal: { transit_time?: number | null } | null,
+  today: string,
+): string | null {
+  if (!proposal) return null;
+  return arrivalDate(proposal.transit_time, q.data_prontidao, approvedOn(q) ?? today);
+}
