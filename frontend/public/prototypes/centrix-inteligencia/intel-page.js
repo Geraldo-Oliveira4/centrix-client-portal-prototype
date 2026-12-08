@@ -219,17 +219,25 @@ function freightModalPick(modal, s, slot = 'card') {
   const opts = IE.freightModals(D, s.cur);
   return `<label class="modal-pick"><span>Modal</span><select id="freight-modal-${slot}" data-freight-modal aria-label="Modal do ${slot === 'card' ? 'frete contratado' : 'gráfico Frete por mês'}">${opts.map(o => `<option value="${esc(o.value)}" ${o.value === modal ? 'selected' : ''} ${!o.count && o.value !== modal ? 'disabled' : ''}>${esc(o.label)} (${o.count})</option>`).join('')}</select></label>`;
 }
+/* Mês em curso fora das barras de frete (revisão do PR #39): a mesma nota no
+   gráfico "Frete por mês" e no minigráfico do card Frete contratado. */
+function partialFreightNote(p) {
+  if (!p) return '';
+  const monthName = MONTH_NAMES[Number(p.ym.slice(5, 7)) - 1];
+  return `<p class="chart-caption partial-note"><b>${monthName} ainda está em curso</b> (até ${fullDate(p.until).slice(0, 5)}): ${p.value == null ? 'nenhum frete contratado' : `${money(p.value)} em ${p.base} ${p.base === 1 ? 'embarque' : 'embarques'}`} até agora. Fica fora do gráfico até o mês fechar, para não parecer queda.</p>`;
+}
 function supportCard(key, s, cardId) {
   const modal = key === 'freight' ? IE.freightModal(D, s.cur, params.get('fmodal')) : null;
   const only = ops => (modal ? IE.byModal(D, ops, modal) : ops);
   const cur = only(s.cur), prev = only(s.prev);
-  const k = IE.kpi(D, key, cur, prev), series = IE.subSeries(D, key, only(IE.applyFilters(D.operations, s.gf)), s.range);
+  const k = IE.kpi(D, key, cur, prev), raw = IE.subSeries(D, key, only(IE.applyFilters(D.operations, s.gf)), s.range);
+  const closed = key === 'freight' ? IE.closeSeries(raw, D.cutoff) : { series: raw, partial: null }, series = closed.series;
   const a = key === 'count' ? null : D.metric(key, cur);
   const baseTxt = key === 'count' ? `${s.cur.length} de ${s.all.length} no período` : `${a.eligible.length} de ${cur.length} com valor · ${esc(modal)}`;
   const value = key === 'freight' && !cur.length ? `<p class="no-data">Nenhum embarque ${esc(modal)} neste recorte.</p>`
     : k.value == null ? '<p class="no-data">Sem frete contratado neste recorte.</p>' : `<b class="support-number">${kpiValue(key, k)}</b><div>${k.small ? smallTag(k.n) : variationChip(k)}</div>`;
   const pick = key === 'freight' ? freightModalPick(modal, s, 'card') : '';
-  return `<article class="card support" id="bloco-${cardId}" aria-labelledby="t-${cardId}"><div class="support-main"><div class="card-top"><h2 id="t-${cardId}">${KPI_NAMES[key]}</h2>${kpiHowButton(key)}</div>${pick}${value}${key === 'freight' && !cur.length ? '' : `<p class="base-line">${baseTxt}</p>`}</div>${k.value == null ? '' : miniBars(key, series)}${kpiHowBody(key, s.gf)}${detailLink(cardId)}</article>`;
+  return `<article class="card support" id="bloco-${cardId}" aria-labelledby="t-${cardId}"><div class="support-main"><div class="card-top"><h2 id="t-${cardId}">${KPI_NAMES[key]}</h2>${kpiHowButton(key)}</div>${pick}${value}${key === 'freight' && !cur.length ? '' : `<p class="base-line">${baseTxt}</p>`}</div>${k.value == null ? '' : (series.bars.length ? miniBars(key, series) : '') + partialFreightNote(closed.partial)}${kpiHowBody(key, s.gf)}${detailLink(cardId)}</article>`;
 }
 /* TRÂNSITO TOTAL POR ETAPA (07/12/2026). Sequência horizontal com o tempo médio
    de cada etapa, da PO à entrega final, e o total no fim = soma das médias
@@ -260,10 +268,10 @@ function highlightsBlock(s) {
     const w = h.winner;
     const body = w
       ? `<p class="hl-name">${esc(w.name)}</p><p class="hl-why">${esc(IE.highlightText(w))}</p><small>${w.good} de ${w.base} entregas realizadas no prazo</small><p class="detail-row"><a class="detail-link" href="${esc(url('executivo', { aba: HIGHLIGHT_TAB[h.dim], sel: w.id, de: null }))}">Ver detalhes<span class="sr-only"> de ${esc(w.name)}</span> <span aria-hidden="true">→</span></a></p>`
-      : '<p class="hl-none">Poucos embarques para destacar</p>';
+      : `<p class="hl-none">${IE.HIGHLIGHT_NONE[h.reason]}</p>`;
     return `<article class="hl-card" aria-labelledby="hl-${h.dim}"><h3 id="hl-${h.dim}">${h.title}</h3>${body}</article>`;
   }).join('');
-  return `<section class="card highlights" id="bloco-destaques" aria-labelledby="t-destaques"><h2 id="t-destaques">Destaques do período</h2><p class="card-sub">Maior percentual de entrega final no prazo; no empate, mais entregas realizadas. Só concorre quem tem ${IE.HIGHLIGHT_MIN_DELIVERIES} ou mais entregas realizadas no recorte.</p><div class="hl-grid">${cards}</div></section>`;
+  return `<section class="card highlights" id="bloco-destaques" aria-labelledby="t-destaques"><h2 id="t-destaques">Destaques do período</h2><p class="card-sub">Maior percentual de entrega final no prazo; no empate, mais entregas realizadas. Só concorre quem tem ${IE.HIGHLIGHT_MIN_DELIVERIES} ou mais entregas realizadas no recorte; abaixo de ${IE.HIGHLIGHT_MIN_RATE}% no prazo, não há destaque.</p><div class="hl-grid">${cards}</div></section>`;
 }
 /* NÍVEL 3: evolução, recolhível e aberta por padrão. */
 function evolutionBlock(s, vis) {
@@ -278,8 +286,7 @@ function evolutionBlock(s, vis) {
   let c2 = '';
   if (frete) {
     const modal = IE.freightModal(D, s.cur, params.get('fmodal')), fm = IE.closedMonths(D, 'freight', IE.byModal(D, base, modal), s.range.end, D.cutoff);
-    const p = fm.partial, monthName = p ? MONTH_NAMES[Number(p.ym.slice(5, 7)) - 1] : '';
-    const partialNote = p ? `<p class="chart-caption partial-note"><b>${monthName} ainda está em curso</b> (até ${fullDate(p.until).slice(0, 5)}): ${p.value == null ? 'nenhum frete contratado' : `${money(p.value)} em ${p.base} ${p.base === 1 ? 'embarque' : 'embarques'}`} até agora. Fica fora do gráfico até o mês fechar, para não parecer queda.</p>` : '';
+    const partialNote = partialFreightNote(fm.partial);
     const chart = fm.series.some(m => m.value != null) ? barChart(fm.series, null) : `<p class="no-data">Nenhum frete ${esc(modal)} nos últimos meses fechados.</p>`;
     c2 = `<div class="chart-card"><div class="chart-head"><h3>Frete por mês</h3>${freightModalPick(modal, s, 'grafico')}</div>${chart}${partialNote}<p class="chart-caption">Frete internacional contratado (USD) do modal ${esc(modal)}, por mês do compromisso de prontidão, só meses fechados. Exclui taxas e trecho terrestre.</p></div>`;
   }
@@ -968,7 +975,7 @@ function reportContents(s) {
   if (!vis.length) return '<p class="muted small">Nenhum card ligado: o relatório leva só o período e os filtros.</p>';
   const items = IP.CARDS.filter(c => vis.includes(c.id)).map(c => {
     if (c.id !== 'destaques' || !s.cur.length) return `<li>${esc(c.label)}</li>`;
-    const lines = IE.highlights(D, s.cur).map(h => `<li>${esc(h.title)}: ${h.winner ? `${esc(h.winner.name)} · ${esc(IE.highlightText(h.winner))}` : 'Poucos embarques para destacar'}</li>`).join('');
+    const lines = IE.highlights(D, s.cur).map(h => `<li>${esc(h.title)}: ${h.winner ? `${esc(h.winner.name)} · ${esc(IE.highlightText(h.winner))}` : IE.HIGHLIGHT_NONE[h.reason]}</li>`).join('');
     return `<li>${esc(c.label)}<ul>${lines}</ul></li>`;
   }).join('');
   return `<section class="report-section" aria-labelledby="rs-0"><h3 id="rs-0">O que entra no relatório</h3><ul class="report-contents">${items}</ul></section>`;

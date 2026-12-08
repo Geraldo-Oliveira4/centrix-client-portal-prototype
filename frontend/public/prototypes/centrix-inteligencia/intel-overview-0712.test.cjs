@@ -71,6 +71,26 @@ test('frete por mês: recortado pelo modal, nunca mistura', () => {
 });
 
 // ----------------------------------------------------- trânsito por etapa ---
+test('minigráfico do frete: o mês em curso sai das barras e volta à parte, como no gráfico', () => {
+  const ops = E.byModal(D, cur, 'Marítimo FCL');
+  const raw = E.subSeries(D, 'freight', ops, range90);
+  assert.equal(raw.grain, 'month');
+  const c = E.closeSeries(raw, D.cutoff);
+  const lastRaw = raw.bars[raw.bars.length - 1];
+  assert.equal(c.series.bars.length, raw.bars.length - 1, 'setembro (até 13/09) sai das barras');
+  assert.ok(c.series.bars.every((b) => b.start.slice(0, 7) !== '2026-09'));
+  assert.equal(c.partial.ym, '2026-09');
+  assert.equal(c.partial.until, D.cutoff);
+  assert.equal(c.partial.value, lastRaw.value, 'a nota traz o valor parcial da barra que saiu');
+  assert.equal(c.partial.base, lastRaw.base);
+});
+test('minigráfico do frete: período que fecha num mês completo, e série semanal, ficam como estão', () => {
+  const closed = E.subSeries(D, 'freight', cur, { start: '2026-06-01', end: '2026-08-31' });
+  assert.deepEqual(E.closeSeries(closed, D.cutoff), { series: closed, partial: null });
+  const weekly = E.subSeries(D, 'freight', cur, { start: '2026-08-20', end: D.cutoff });
+  assert.equal(weekly.grain, 'week');
+  assert.equal(E.closeSeries(weekly, D.cutoff).partial, null);
+});
 const shown = (t) => t.stages.map((s) => E.daysOne(s.avg));
 function assertSums(t, label) {
   if (t.total == null) return;
@@ -155,7 +175,7 @@ test('destaques: amostra mínima de HIGHLIGHT_MIN_DELIVERIES entregas REALIZADAS
   assert.equal(E.HIGHLIGHT_MIN_DELIVERIES, 3);
   // Gênova tem 5 embarques mas só 2 entregas: não concorre.
   const ops = [...many(2, 'genova', 'beta', 'lig', true, 1000), ...many(3, 'genova', 'beta', 'lig', true, 1000, { final: null }),
-    op('ningbo', 'alpha', 'east', true, 3000), ...many(2, 'ningbo', 'alpha', 'east', false, 3000)];
+    ...many(2, 'ningbo', 'alpha', 'east', true, 3000), op('ningbo', 'alpha', 'east', false, 3000)];
   assert.equal(E.highlight(D, ops, 'rota').id, 'ningbo', 'Gênova (2 entregas em 5 embarques) fica fora');
   assert.equal(E.highlight(D, ops.slice(0, 5), 'rota'), null, 'ninguém com 3 entregas: "Poucos embarques para destacar"');
 });
@@ -175,9 +195,35 @@ test('destaques: três cartões, sempre na mesma ordem', () => {
   assert.deepEqual(E.highlights(D, cur).map((h) => h.title), ['Melhor rota', 'Melhor agente de carga', 'Melhor exportador']);
 });
 
-test('fixture: no recorte padrão, a maior variação é a chegada → entrega final, perto de +3 dias', () => {
+test('destaques: melhor colocado abaixo de 50% no prazo não vira destaque ("Nenhum destaque no período")', () => {
+  assert.equal(E.HIGHLIGHT_MIN_RATE, 50);
+  // 1 de 3 (33%) é o melhor da rota, mas não é destaque.
+  const low = [op('ningbo', 'alpha', 'east', true, 3000), ...many(2, 'ningbo', 'alpha', 'east', false, 3000)];
+  assert.equal(E.highlight(D, low, 'rota'), null);
+  const h = E.highlights(D, low).find((x) => x.dim === 'rota');
+  assert.equal(h.winner, null);
+  assert.equal(h.reason, 'baixo');
+  assert.equal(E.HIGHLIGHT_NONE[h.reason], 'Nenhum destaque no período');
+});
+test('destaques: exatamente 50% ainda é destaque; a fronteira usa a fração exata', () => {
+  const half = [...many(2, 'ningbo', 'alpha', 'east', true, 3000), ...many(2, 'ningbo', 'alpha', 'east', false, 3000)];
+  assert.equal(E.highlight(D, half, 'rota').rate, 50);
+  // 3 de 7 (42,9%) arredondaria para 43%: continua abaixo.
+  const under = [...many(3, 'ningbo', 'alpha', 'east', true, 3000), ...many(4, 'ningbo', 'alpha', 'east', false, 3000)];
+  assert.equal(E.highlight(D, under, 'rota'), null);
+});
+test('destaques: sem amostra o motivo é outro ("Poucos embarques para destacar")', () => {
+  const few = many(2, 'ningbo', 'alpha', 'east', true, 3000);
+  const h = E.highlights(D, few).find((x) => x.dim === 'rota');
+  assert.equal(h.reason, 'amostra');
+  assert.equal(E.HIGHLIGHT_NONE[h.reason], 'Poucos embarques para destacar');
+});
+test('fixture: no recorte padrão, a demo fica realista', () => {
   const t = E.transitStages(D, cur);
-  assert.equal(t.worst && t.worst.id, 'last');
+  assert.equal(t.worst && t.worst.id, 'last', 'Chegada → entrega final é a etapa de maior variação');
   const dev = t.stages.find((x) => x.id === 'last').deviation;
-  assert.ok(dev >= 2.5 && dev <= 3.5, `desvio ${dev}`);
+  assert.ok(dev >= 1.5 && dev <= 3, `desvio ${dev}`);
+  const k = E.kpi(D, 'final', cur, []);
+  assert.ok(k.value >= 70 && k.value <= 85, `entrega final no prazo ${k.value}%`);
+  for (const h of E.highlights(D, cur)) assert.ok(h.winner && h.winner.rate > 80, `${h.title}: ${h.winner && h.winner.rate}%`);
 });

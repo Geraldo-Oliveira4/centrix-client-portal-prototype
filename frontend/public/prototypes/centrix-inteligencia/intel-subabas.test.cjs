@@ -88,7 +88,7 @@ test('item 2: na fixture, as três frases são calculadas, sem palavra de julgam
       assert.ok(f.text.includes(`${e.rate}% (${e.name}, ${e.good} de ${e.base})`));
     }
   }
-  assert.equal(T.recortFact('ag', T.entityRows(D, cur, 'ag')).text, 'Chegada ao destino no prazo vai de 63% (Alpha Logistics, 5 de 8) a 83% (Gamma Freight, 5 de 6) entre os agentes com base de 3 ou mais.');
+  assert.equal(T.recortFact('ag', T.entityRows(D, cur, 'ag')).text, 'Chegada ao destino no prazo vai de 63% (Alpha Logistics, 5 de 8) a 100% (Gamma Freight, 6 de 6) entre os agentes com base de 3 ou mais.');
 });
 
 test('item 2: a frase responde ao recorte (filtro muda o texto; recorte vazio cai na frase neutra)', () => {

@@ -453,8 +453,11 @@
    * eram 3 embarques e o desempate era o menor frete médio.)
    */
   const HIGHLIGHT_MIN_DELIVERIES = 3;
+  /* Regra de segurança: um "melhor" abaixo de 50% no prazo não é destaque, é o
+     menos ruim. O cartão diz "Nenhum destaque no período" em vez de um nome. */
+  const HIGHLIGHT_MIN_RATE = 50;
   const HIGHLIGHT_DIMS = [['rota', 'Melhor rota'], ['ag', 'Melhor agente de carga'], ['exp', 'Melhor exportador']];
-  function highlight(D, ops, dim) {
+  function bestOf(D, ops, dim) {
     const rows = ranking(D, ops, dim).filter((r) => r.final.eligible.length >= HIGHLIGHT_MIN_DELIVERIES);
     rows.sort((a, b) => (b.final.good * a.final.eligible.length - a.final.good * b.final.eligible.length)
       || b.final.eligible.length - a.final.eligible.length
@@ -462,9 +465,21 @@
     const w = rows[0];
     return w ? { id: w.id, name: w.name, n: w.n, rate: w.final.rate, good: w.final.good, base: w.final.eligible.length } : null;
   }
-  function highlights(D, ops) {
-    return HIGHLIGHT_DIMS.map(([dim, title]) => ({ dim, title, winner: highlight(D, ops, dim) }));
+  /* O vencedor, ou null quando ninguém tem a amostra mínima OU quando o melhor
+     fica abaixo de HIGHLIGHT_MIN_RATE (comparado pela fração exata). */
+  function highlight(D, ops, dim) {
+    const w = bestOf(D, ops, dim);
+    return w && w.good * 100 >= HIGHLIGHT_MIN_RATE * w.base ? w : null;
   }
+  /* `reason` diz por que não há vencedor: 'amostra' (ninguém com o mínimo de
+     entregas) ou 'baixo' (o melhor ficou abaixo de 50% no prazo). */
+  function highlights(D, ops) {
+    return HIGHLIGHT_DIMS.map(([dim, title]) => {
+      const best = bestOf(D, ops, dim), winner = highlight(D, ops, dim);
+      return { dim, title, winner, reason: winner ? null : best ? 'baixo' : 'amostra' };
+    });
+  }
+  const HIGHLIGHT_NONE = { amostra: 'Poucos embarques para destacar', baixo: 'Nenhum destaque no período' };
   /**
    * FRETE POR MÊS SÓ COM MÊS FECHADO (revisão do PR #39). Um mês ainda em curso
    * tem só parte dos embarques e, no gráfico, leria como queda que não existe.
@@ -485,10 +500,29 @@
     };
   }
 
+  /**
+   * A mesma regra de mês fechado, para o minigráfico do card de frete (revisão
+   * do PR #39). `subSeries` corta o período em meses; se a última barra é de um
+   * mês ainda em curso (último dia depois do corte), ela sai e volta à parte,
+   * no mesmo formato do `partial` de `closedMonths`. Série por semana ou dia
+   * fica como está: a regra é de mês.
+   */
+  function closeSeries(series, cutoff) {
+    const bars = series.bars || [], last = bars[bars.length - 1];
+    if (series.grain !== 'month' || !last) return { series, partial: null };
+    const ym = last.start.slice(0, 7), [y, m] = ym.split('-').map(Number);
+    const monthEnd = `${ym}-${String(lastDayOf(y, m - 1)).padStart(2, '0')}`;
+    if (monthEnd <= cutoff) return { series, partial: null };
+    return {
+      series: { ...series, bars: bars.slice(0, -1) },
+      partial: { ym, label: MONTHS_FULL[m - 1], until: last.end < cutoff ? last.end : cutoff, n: last.n, base: last.base, value: last.value },
+    };
+  }
+
   /** "92% das entregas no prazo · 14 embarques". */
   const highlightText = (w) => `${w.rate}% das entregas no prazo · ${w.n} ${w.n === 1 ? 'embarque' : 'embarques'}`;
 
-  const api = { closedMonths, modalOf, freightModals, freightModal, byModal, TRANSIT_STAGES, transitStages, daysOne, HIGHLIGHT_MIN_DELIVERIES, HIGHLIGHT_DIMS, highlight, highlights, highlightText, FILTERS, MIN_SAMPLE, calendarMonth, subSeries, barText, DESTINATION_HINT, readFilters, writeFilters, activeCount, matches, applyFilters, options, filterOptions, selectAllValues, clearFilter, periodStrip, kpiDefinition, viewSummary, reportContext, previousRange, inRange, comparisonCaption, kpi, monthly, funnel, stageDelays, ranking, questions, commitments, valueOf };
+  const api = { closedMonths, closeSeries, modalOf, freightModals, freightModal, byModal, TRANSIT_STAGES, transitStages, daysOne, HIGHLIGHT_MIN_DELIVERIES, HIGHLIGHT_MIN_RATE, HIGHLIGHT_NONE, HIGHLIGHT_DIMS, highlight, highlights, highlightText, FILTERS, MIN_SAMPLE, calendarMonth, subSeries, barText, DESTINATION_HINT, readFilters, writeFilters, activeCount, matches, applyFilters, options, filterOptions, selectAllValues, clearFilter, periodStrip, kpiDefinition, viewSummary, reportContext, previousRange, inRange, comparisonCaption, kpi, monthly, funnel, stageDelays, ranking, questions, commitments, valueOf };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.IntelEngine = api;
 })(typeof window !== 'undefined' ? window : globalThis);

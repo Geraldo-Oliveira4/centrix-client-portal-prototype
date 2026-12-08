@@ -1734,8 +1734,9 @@ telas React antigas.
 - **Mês corrente fora do gráfico de frete** (`closedMonths`): só entram meses
   fechados (último dia ≤ corte). O mês em curso sai da série e vira nota
   "[Mês] ainda está em curso (até dd/mm)", com o valor parcial — mês incompleto
-  não pode parecer queda. O minigráfico do card Frete contratado não segue essa
-  regra (é "por mês, dentro do período").
+  não pode parecer queda. O minigráfico do card Frete contratado segue a mesma
+  regra (`closeSeries` sobre a série mensal de `subSeries`; por semana, nada
+  muda), com a mesma nota (`partialFreightNote`).
 - **Trânsito total por etapa** (card `transito_etapas`, tema Prazo): cinco
   médias, da PO à entrega final, com uma casa decimal, e o total é a soma das
   médias JÁ ARREDONDADAS (em décimos inteiros): a tela sempre fecha a conta. A
@@ -1746,13 +1747,19 @@ telas React antigas.
   exportador por % de entrega final no prazo (fração exata), empate por MAIS
   ENTREGAS REALIZADAS. Só concorre quem tem `HIGHLIGHT_MIN_DELIVERIES` = 3
   entregas realizadas no recorte (entregas, não embarques: embarque sem entrega
-  não tem percentual). O critério aparece escrito no bloco. Entra em "Preparar
-  relatório" (`reportContents`).
-- **Dado de demonstração do trânsito**: `data.js` soma 3–4 dias de
-  congestionamento no porto de destino para embarques marítimos com prontidão
-  prevista de junho a agosto, para "Chegada → entrega final" ficar ~+3 dias no
-  recorte de 90 dias e o destaque de maior variação aparecer na demo. Travado em
-  `intel-overview-0712.test.cjs`.
+  não tem percentual). Regra de segurança: melhor colocado abaixo de
+  `HIGHLIGHT_MIN_RATE` = 50% no prazo (fração exata) não é destaque, e o cartão
+  diz "Nenhum destaque no período" (`reason: 'baixo'`); sem amostra continua
+  "Poucos embarques para destacar" (`reason: 'amostra'`). O critério aparece
+  escrito no bloco. Entra em "Preparar relatório" (`reportContents`).
+- **Dado de demonstração do trânsito**: em `data.js`, um lote só de três
+  embarques para Santos (prontidão prevista de 01 a 10/07/2026) fica 11 dias a
+  mais no porto (`santosJam`), e a Gamma não tem mais o atraso de trânsito a
+  partir de junho/2026. No recorte de 90 dias: "Chegada → entrega final" é a
+  maior variação (+1,8 dia), Entrega final no prazo fica em 74% e os três
+  Destaques em 100%. Um congestionamento amplo (todas as rotas, jun–ago) chegou
+  a ser usado e foi retirado: derrubava os Destaques a 0–50%. Travado em
+  `intel-overview-0712.test.cjs` (faixas: +1,5 a +3 dias, 70% a 85%, > 80%).
 - **Card novo nasce ligado** mesmo para quem já salvou uma escolha:
   `intel-personalize.js` grava os cards conhecidos em
   `centrix:inteligencia:cards-conhecidos`, ao lado do formato da Home, que segue
