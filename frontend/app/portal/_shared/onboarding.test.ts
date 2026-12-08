@@ -361,8 +361,17 @@ test('primeiros passos: próximo passo, barra fina faltando 1 de 5 e comemoraç�
   );
 });
 
-test('Pular: no detalhe da cotação fecha e fica; nas outras telas segue para a Home', () => {
-  assert.equal(skipDestination('/portal/cotacao/offline-quote-16'), null);
-  for (const path of ['/portal/home', '/portal/cotacoes', '/portal/embarques', null, undefined])
-    assert.equal(skipDestination(path), '/portal/home');
+test('Pular: fecha o modal e fica na página atual, em qualquer tela', () => {
+  for (const path of [
+    '/portal/cotacao/offline-quote-16',
+    '/portal/cotacoes',
+    '/portal/cotacoes?tab=funil',
+    '/portal/embarques',
+    '/portal/inteligencia',
+    '/portal/visao-geral',
+    '/portal/home',
+    null,
+    undefined,
+  ])
+    assert.equal(skipDestination(path), null, String(path));
 });

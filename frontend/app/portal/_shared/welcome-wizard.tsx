@@ -286,8 +286,8 @@ export function WelcomeWizard({ initial }: { initial: OnboardingState }) {
     });
     setFinishing(false);
     if (skipped) toast.info('Tudo bem. Você personaliza a Home quando quiser.');
-    // Pular fecha o modal (o `setupDone` acima já o desmonta). No detalhe da
-    // cotação ele para aí, sem trocar de rota; ver `skipDestination`.
+    // Pular fecha o modal (o `setupDone` acima já o desmonta) e fica na página
+    // atual, em qualquer tela; ver `skipDestination`.
     const destination = skipped ? skipDestination(pathname) : goTo;
     if (destination) router.push(destination);
   };

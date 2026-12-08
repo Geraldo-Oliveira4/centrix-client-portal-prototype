@@ -12,6 +12,7 @@ import {
   groupScenarios,
   matchesCompany,
   matchesOverviewSearch,
+  overviewTotal,
   parseQuotationNotices,
   readyToCompare,
   resolveCotacoesTab,
@@ -184,6 +185,22 @@ test('empresa: a salva vence; AGUARDANDO_DADOS ainda não tem; as demais, uma un
   assert.equal(matchesCompany('matriz', ''), true, '"Todas as empresas"');
   assert.equal(matchesCompany(null, 'matriz'), false);
   assert.equal(matchesCompany('matriz', 'matriz'), true);
+});
+
+test('total do topo: segue o filtro de empresa, conta cada cotação uma vez', () => {
+  const rows = [
+    { id: 'a', company: 'matriz' },
+    { id: 'b', company: 'filial' },
+    { id: 'a', company: 'matriz' },
+    { id: 'c', company: null },
+  ];
+  const of = (r: { company: string | null }) => r.company;
+  assert.equal(overviewTotal(rows, 2, of, ''), 5, 'todas: 3 cotações distintas + 2 rascunhos');
+  assert.equal(overviewTotal(rows, 2, of, 'matriz'), 1, 'rascunho e cotação sem empresa ficam fora');
+  assert.equal(overviewTotal(rows, 2, of, 'filial'), 1);
+  const all = overviewTotal(rows, 0, of, '');
+  const perCompany = CLIENT_COMPANIES.reduce((n, c) => n + overviewTotal(rows, 0, of, c.id), 0);
+  assert.equal(all - perCompany, 1, 'a diferença é só a cotação ainda sem empresa');
 });
 
 test('aprovadas: proposta aprovada e status do embarque', () => {

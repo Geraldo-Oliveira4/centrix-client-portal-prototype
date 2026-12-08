@@ -2191,12 +2191,13 @@ fixtures offline. Onde este bloco contradiz o anterior, **vale este**.
   de "carga pronta" quando a cotação não tem `data_prontidao`). Ela substitui a
   nota longa do bloco anterior e é o que sustenta a chegada como conta, não data
   do agente: encurtar pode, apagar não.
-- **"Pular" das boas-vindas não navega no detalhe da cotação.** O modal
-  (`_shared/welcome-wizard.tsx`, montado no layout do portal inteiro) gravava o
-  onboarding e fazia `router.push('/portal/home')` em qualquer tela. Agora o
-  destino sai de `skipDestination(pathname)` (`_shared/onboarding.ts`, testado):
-  em `/portal/cotacao/[id]` devolve `null` e o modal só fecha; em todas as
-  outras telas continua indo para a Home. Esc segue igual ao "Pular".
+- **"Pular" das boas-vindas nunca navega** (desde 08/12/2026; até então só o
+  detalhe da cotação era exceção e as outras telas iam para a Home). O modal
+  (`_shared/welcome-wizard.tsx`) abre sobre qualquer rota do portal; pular grava
+  o onboarding, fecha e deixa o cliente na página em que estava
+  (`skipDestination` em `_shared/onboarding.ts` devolve `null` para toda rota,
+  testado). Concluir continua levando ao destino escolhido. Esc segue igual ao
+  "Pular".
 
 #### A recomendação desta tela prioriza a necessidade de chegada (27/11/2026)
 
@@ -2595,7 +2596,9 @@ Regras em `lib/overview-model.ts`; o componente (`components/overview-tab.tsx`)
 só desenha. Tudo sobre os baldes JÁ realocados pela V2 (`relocateBucketsV2`, o
 mesmo do Kanban), por isso os números batem com as colunas:
 
-- **Topo**: "N cotações no total" (ids distintos + rascunhos locais),
+- **Topo**: "N cotações no total" (`overviewTotal`: ids distintos + rascunhos
+  locais; segue o filtro de empresa como os blocos, e aí rascunho local, sem
+  empresa, não conta; a busca não recorta o total),
   "Atualizar" (revalida cotações e embarques), "Buscar cotação" (o
   `PortalSearchInput`; `matchesOverviewSearch`: número da cotação ou do PO, sem
   separador; termo só com dígitos curto compara o número inteiro) e o filtro de
@@ -3047,7 +3050,7 @@ Handoff para o backend: seções 8, 10, 11, 11b e 12 de `_shared/demo/HANDOFF-BA
 |---|---|---|
 | Visão por PO | `_shared/demo/po-overview.ts` (puro) + `po-overview-tab.tsx` | Só datas que existem: prontidão da cotação (`data_prontidao`), partida = marco `OCEAN_TRANSIT` datado, chegada prevista. Eixo COMPARTILHADO com "Hoje"; trilho pontilhado só de hoje até a chegada. Risco = atraso >3 dias da companhia (mesma `delayRiskFromTracking`), exceção ou previsão vencida; é neutro (ícone), não vermelho. "Sem previsão" é a única cor de atenção (pede ação do cliente). Faixas: 7 / 30 dias. "Seus pedidos \| Exemplo": o exemplo (`po-overview-examples.ts`, puro) gera POs fictícios com datas RELATIVAS a hoje, nunca misturados aos do cliente; abre no exemplo só no Preview. Data `is_mock` dos pedidos do cliente leva selo `preview`. Ainda só para validação (RQ-12) |
 | Onboarding → Performance (07/10/2026) | `_shared/onboarding-intel.ts` (puro) + `default-intel-view.ts`; `centrix-inteligencia/intel-layout.js` (`order`), `intel-page.js` (mini-guia, selo) | Rotas + prioridade viram a visão "Minha operação" gravada DIRETO em `centrix-proto-v2:intelligence-views` (mesma origem do iframe; sem postMessage para isso). Prioridade só ORDENA blocos (`order` no layout/visão; visão sem `order` abre na ordem padrão). Rota sem par na fixture entra como `Origem>Destino` e cai no vazio "Nenhum embarque neste recorte". Tour com 4 paradas (Performance antes da Ajuda) e CTA "Ver na prática" → `/portal/inteligencia?visao=minha-operacao&guia=1` (o host repassa ao iframe como `view`/`guide` e limpa a URL). Checklist com 5 itens, todos (menos convite) fechados pela ação: `inteligencia` no mount de `IntelligencePreview`, `visao` por `postMessage` `centrix:first-step`, `alertas` ao salvar `/portal/preferencias/alertas`. "Rever tour" e "Preferências de alertas" no painel da Ajuda. Backend: `docs/spec-onboarding-backend.md` |
-| Boas-vindas | `_shared/welcome-wizard.tsx`, `route-map.tsx`, `onboarding.ts` | Substitui a antiga configuração inicial. "Pular" em toda tela, retomável (`wizardStep`), sem citar a Freitas. A prioridade vira o 1º tema da Home, o papel ordena o resto (`themesForProfile`); grava o layout pelo endpoint da Home. Insight de rota é EXEMPLO fictício, sempre etiquetado. Fonte do portal aplicada no conteúdo do diálogo (portal do Radix fica fora do layout) |
+| Boas-vindas | `_shared/welcome-wizard.tsx`, `route-map.tsx`, `onboarding.ts` | Substitui a antiga configuração inicial. "Pular" em toda tela (fecha e fica na página atual), retomável (`wizardStep`), sem citar a Freitas. A prioridade vira o 1º tema da Home, o papel ordena o resto (`themesForProfile`); grava o layout pelo endpoint da Home. Insight de rota é EXEMPLO fictício, sempre etiquetado. Fonte do portal aplicada no conteúdo do diálogo (portal do Radix fica fora do layout) |
 | Revelação e Primeiros passos | `home/components/home-ready-banner.tsx`, `first-steps-card.tsx`, `_shared/use-first-steps.ts` | `revealPending` dispara a entrada em sequência (`.home-reveal`); checklist em `first-steps`, zerado por `resetOnboarding`. Animações só em `prefers-reduced-motion: no-preference` (globals.css) |
 
 ## Polimento antes do merge do PR #11 — 01/10/2026 (Prompt 5)
