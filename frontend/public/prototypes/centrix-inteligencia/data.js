@@ -57,7 +57,16 @@ const D_BASE = (() => {
       : supplier==='east' ? (month<=5 ? (h%3?2:0) : month<=7 ? (h%4===0?1:0) : 0)
       : supplier==='yang' ? (h%4===0?2:0)
       : supplier==='lig' ? (h%5===0?4:0) : supplier==='hud' ? (h%5===1?3:0) : (h%7===0?1:0);
-    const transitExtra = agent==='beta' ? (month>=7 ? 3+h%3 : h%4===0?2:0) : agent==='gamma' ? (readyPlan<'2026-06-01'&&h%6===0?2:0) : agent==='delta' ? (h%7===0?1:0) : (h%9===0?1:0);
+    const baseTransitExtra = agent==='beta' ? (month>=7 ? 3+h%3 : h%4===0?2:0) : agent==='gamma' ? (readyPlan<'2026-06-01'&&h%6===0?2:0) : agent==='delta' ? (h%7===0?1:0) : (h%9===0?1:0);
+    // Carga rolada para o navio seguinte (08/12/2026): quem JÁ atrasava no trânsito
+    // marítimo em junho e julho perde mais 12 dias, fora de Hamburgo → Itajaí. Só
+    // aumenta o atraso de quem já estava atrasado, então nenhum embarque muda de
+    // "no prazo" para "atrasado" (Entrega final e Destaques ficam como estavam) e
+    // "Embarque → chegada ao destino" vira, com margem, a maior variação, o mesmo
+    // trecho da maior queda do funil. Junho e julho, e não agosto: esses embarques
+    // continuam chegando e entregando antes do corte.
+    const rolled = baseTransitExtra>0 && route!=='hamburgo' && transitPlans[route]>10 && readyPlan>='2026-06-01' && readyPlan<='2026-07-31' ? 12 : 0;
+    const transitExtra = baseTransitExtra + rolled;
     // Sem lote de congestionamento no porto (retirado em 08/12/2026): o prazo se
     // perde no trânsito internacional (Beta a partir de julho), e é esse trecho
     // que "Onde o prazo se perde" e "Trânsito total por etapa" apontam juntos.

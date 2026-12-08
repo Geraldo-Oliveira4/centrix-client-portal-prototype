@@ -520,10 +520,10 @@
   }
 
   /* Quais minigráficos fecham o mês (08/12/2026): o frete, a Entrega final no
-     prazo e Embarques no recorte. Nos três, a barra do mês em curso compararia
-     um mês pela metade com meses inteiros e leria como queda. As linhas do funil
-     (Prontidão, Chegada, Entrega final compacta) ficam como estavam. */
-  const CLOSED_MONTH_KPIS = ['freight', 'final', 'count'];
+     prazo, Embarques no recorte e as linhas pequenas do funil "Onde o prazo se
+     perde" (Prontidão, Chegada ao destino). Em todos, a barra do mês em curso
+     compararia um mês pela metade com meses inteiros e leria como queda. */
+  const CLOSED_MONTH_KPIS = ['freight', 'final', 'count', 'ready', 'port'];
   const closeKpiSeries = (key, series, cutoff) => (CLOSED_MONTH_KPIS.includes(key) ? closeSeries(series, cutoff) : { series, partial: null });
 
   /** "92% das entregas no prazo · 14 embarques". */

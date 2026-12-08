@@ -195,13 +195,15 @@ function resultCard(s, vis) {
   }
   if (fun) {
     const f = IE.funnel(D, s.cur);
+    const partials = [];
     const rows = f.steps.map(st => {
-      const k = IE.kpi(D, st.key, s.cur, s.prev), series = IE.subSeries(D, st.key, base, s.range);
+      const k = IE.kpi(D, st.key, s.cur, s.prev), closed = closeFor(st.key, IE.subSeries(D, st.key, base, s.range)), series = closed.series;
+      partials.push({ key: st.key, partial: closed.partial });
       const name = st.key === 'port' ? 'Chegada ao destino<small>porto ou aeroporto de descarga</small>' : st.label;
       const baseTxt = st.base ? `${st.good ?? 0} de ${st.base}${st.key === 'final' ? ' realizadas' : ' elegíveis'}` : 'sem registro neste recorte';
-      return `<li><div class="fn-name"><span>${name}</span><small>${baseTxt}</small></div><div class="funnel-track" aria-hidden="true"><span style="width:${st.rate || 0}%"></span></div><b class="fn-pct">${st.rate == null ? '<small>sem dado</small>' : st.rate + '%'}</b><span class="fn-var">${variationPts(k)}</span>${miniBars(st.key, series, { compact: true })}${kpiHowButton(st.key)}${kpiHowBody(st.key, s.gf)}</li>`;
+      return `<li><div class="fn-name"><span>${name}</span><small>${baseTxt}</small></div><div class="funnel-track" aria-hidden="true"><span style="width:${st.rate || 0}%"></span></div><b class="fn-pct">${st.rate == null ? '<small>sem dado</small>' : st.rate + '%'}</b><span class="fn-var">${variationPts(k)}</span>${series.bars.length ? miniBars(st.key, series, { compact: true }) : ''}${kpiHowButton(st.key)}${kpiHowBody(st.key, s.gf)}</li>`;
     }).join('');
-    right = `<div class="lvl1-funnel" id="bloco-funil"><h2 id="t-funil">Onde o prazo se perde</h2><p class="card-sub">A mesma carteira em três momentos: quanto chega no prazo a cada etapa.</p><ol class="funnel">${rows}</ol><p class="mb-legend funnel-legend">Minigráficos: ${esc(IE.subSeries(D, 'ready', base, s.range).legend)}, dentro do período. Passe o mouse numa barra para ver a base.</p><p class="insight-line accent">${f.drop ? `A maior queda é de <strong>${f.drop.from}</strong> para <strong>${f.drop.to}</strong>: −${f.drop.points} pontos.` : 'Nenhuma queda de prazo entre as etapas neste recorte.'}</p></div>`;
+    right = `<div class="lvl1-funnel" id="bloco-funil"><h2 id="t-funil">Onde o prazo se perde</h2><p class="card-sub">A mesma carteira em três momentos: quanto chega no prazo a cada etapa.</p><ol class="funnel">${rows}</ol>${funnelPartialNote(partials)}<p class="mb-legend funnel-legend">Minigráficos: ${esc(IE.subSeries(D, 'ready', base, s.range).legend)}, dentro do período. Passe o mouse numa barra para ver a base.</p><p class="insight-line accent">${f.drop ? `A maior queda é de <strong>${f.drop.from}</strong> para <strong>${f.drop.to}</strong>: −${f.drop.points} pontos.` : 'Nenhuma queda de prazo entre as etapas neste recorte.'}</p></div>`;
   }
   // A3: o nível 1 é UM bloco, com UM "Ver detalhe" no canto inferior direito.
   return `<section class="card lvl1${hero && fun ? '' : ' single'}" aria-label="O resultado e onde ele se perde">${left}${right}${detailLink('resultado')}</section>`;
@@ -228,6 +230,18 @@ const PARTIAL_SO_FAR = {
   final: (p) => (p.value == null ? 'nenhuma entrega final realizada' : `${p.good} de ${plural(p.base, 'entrega', 'entregas')} no prazo (${p.value}%)`),
   count: (p) => (p.n ? plural(p.n, 'embarque', 'embarques') : 'nenhum embarque'),
 };
+/* Funil: UMA nota para as três linhas pequenas, com o "até agora" de cada etapa. */
+const FUNNEL_SO_FAR = { ready: ['Prontidão', 'prontidão confirmada'], port: ['Chegada ao destino', 'chegada realizada'], final: ['Entrega final', 'entrega final realizada'] };
+function funnelPartialNote(partials) {
+  const list = partials.filter((x) => x.partial);
+  if (!list.length) return '';
+  const p = list[0].partial, monthName = MONTH_NAMES[Number(p.ym.slice(5, 7)) - 1];
+  const soFar = list.map(({ key, partial: q }) => {
+    const [label, none] = FUNNEL_SO_FAR[key];
+    return `${label}, ${q.value == null ? `nenhuma ${none}` : `${q.good} de ${q.base} no prazo`}`;
+  }).join('; ');
+  return `<p class="chart-caption partial-note"><b>${monthName} ainda está em curso</b> (até ${fullDate(p.until).slice(0, 5)}): fica fora dos minigráficos até o mês fechar, para não parecer queda. Até agora: ${soFar}.</p>`;
+}
 function partialNote(key, p) {
   if (!p) return '';
   const monthName = MONTH_NAMES[Number(p.ym.slice(5, 7)) - 1];

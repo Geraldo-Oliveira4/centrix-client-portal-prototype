@@ -1756,21 +1756,31 @@ telas React antigas.
   total por etapa" apontam o MESMO trecho da cadeia: o trânsito internacional.
   No recorte de 90 dias, a maior queda do funil é Prontidão → Chegada ao destino
   (−20 pts) e a maior variação do trânsito é "Embarque → chegada ao destino"
-  (+0,4 dia); Entrega final no prazo fica em 79% e os três Destaques em 100%.
-  A Gamma segue sem atraso de trânsito a partir de junho/2026.
-  Até 08/12/2026 um lote de três embarques para Santos ficava 11 dias a mais no
-  porto (`santosJam`) só para "Chegada → entrega final" virar a maior variação;
-  os dois blocos passavam a apontar trechos diferentes, e o lote foi retirado.
-  Não reintroduza atraso de porto sem conferir os dois blocos juntos. Um
-  congestionamento amplo (todas as rotas, jun–ago) também já foi tentado:
-  derrubava os Destaques a 0–50%. Travado em `intel-overview-0712.test.cjs`
-  (mesmo trecho nos dois blocos, margem de 0,2 dia sobre a segunda etapa,
-  Entrega final entre 70% e 85%, Destaques > 80%).
+  (+2,0 dias); Entrega final no prazo fica em 79% e os três Destaques em 100%
+  (Hamburgo → Itajaí, Gamma Freight, Nordwerk Industrial). A Gamma segue sem
+  atraso de trânsito a partir de junho/2026.
+  - O +2,0 vem da **carga rolada** (`rolled` em `data.js`): quem JÁ atrasava no
+    trânsito marítimo com prontidão prevista em junho ou julho perde mais 12
+    dias, fora de Hamburgo → Itajaí (hoje: DEMO-037, 040 e 042). Somar só a quem
+    já estava atrasado é o que preserva Entrega final e Destaques; atrasar uma
+    rota inteira derrubava a Entrega final a 63%. Agosto fica de fora porque o
+    atraso empurrava a chegada para depois do corte, o embarque saía da conta e
+    a Entrega final subia a 83%, com outro vencedor de exportador.
+  - Até 08/12/2026 um lote de três embarques para Santos ficava 11 dias a mais no
+    porto (`santosJam`) só para "Chegada → entrega final" virar a maior variação;
+    os dois blocos passavam a apontar trechos diferentes, e o lote foi retirado.
+    Um congestionamento amplo (todas as rotas, jun–ago) também já foi tentado:
+    derrubava os Destaques a 0–50%.
+  - Travado em `intel-overview-0712.test.cjs`: mesmo trecho nos dois blocos,
+    trânsito internacional entre +1,5 e +3 dias com margem de 0,2 dia sobre a
+    segunda etapa, Entrega final entre 70% e 80%, Destaques > 80%, e nenhum
+    embarque com o atraso extra pertence a um vencedor dos Destaques.
 - **Mês em curso fora dos minigráficos** de Frete contratado, Entrega final no
-  prazo e Embarques no recorte (`CLOSED_MONTH_KPIS` / `closeKpiSeries` em
-  `intel-engine.js`): a barra do mês aberto sai e vira a nota "… ainda está em
-  curso (até dd/mm): … até agora", a mesma do gráfico Frete por mês. As linhas
-  compactas do funil continuam com o mês em curso.
+  prazo, Embarques no recorte e das linhas pequenas do funil "Onde o prazo se
+  perde" (`CLOSED_MONTH_KPIS` / `closeKpiSeries` em `intel-engine.js`): a barra
+  do mês aberto sai e vira a nota "… ainda está em curso (até dd/mm): … até
+  agora", a mesma do gráfico Frete por mês. No funil é UMA nota para as três
+  linhas (`funnelPartialNote`), com o "até agora" de cada etapa.
 - **Card novo nasce ligado** mesmo para quem já salvou uma escolha:
   `intel-personalize.js` grava os cards conhecidos em
   `centrix:inteligencia:cards-conhecidos`, ao lado do formato da Home, que segue
