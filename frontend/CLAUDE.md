@@ -2561,7 +2561,34 @@ A implementação anterior de `lib/control-tower.ts` e seus testes continuam dis
 
 ### Minhas Cotações — Funil, Histórico, Aprovadas e Reprovadas (`/portal/cotacoes/`)
 
-Quatro abas, nesta ordem. **Funil** = cotação em andamento; **Histórico** =
+**Desde 08/12/2026 a Home de Cotação abre em "Meu dia"** e as abas são, nesta
+ordem: **Meu dia** (padrão) · **Kanban** (o Funil de sempre, só o rótulo mudou;
+slug `funil`) · Aprovadas · Histórico. A aba sai de `resolveCotacoesTab`
+(`lib/my-day-model.ts`, puro e testado): sem `tab` abre o Meu dia; `?tab=funil`
+e `?destaque=<id>` (o cartão recém-enviado, link que nunca levou `tab`) abrem o
+Kanban; `fechadas`/`negadas` seguem no Histórico. Não confundir com o "Meu dia"
+da Central de trabalho (`/portal/visao-geral`), que é outra tela.
+
+- **Quatro etapas**, regra em `groupMyDay` sobre os baldes JÁ realocados pela V2
+  (`relocateBucketsV2`, o mesmo do Kanban): Em cotação (`aguardando_dados` +
+  `buscando_propostas`), Prontas para comparar e Para aprovar (as duas são
+  `aguardando_aprovacao` sem `APROVADA_PELO_CLIENTE`) e Aprovadas nos últimos 30
+  dias (a mesma lista da aba Aprovadas, por `closed_at`).
+- **Comparar x aprovar é um fato deste navegador**: o detalhe grava o id em
+  `quotation-compared` (store de demonstração) quando o mapa comparativo está na
+  tela. COTANDO com proposta fica em "Em cotação" de propósito: o detalhe dela é
+  a tela de preparo, sem o mapa.
+- **O comparativo não tem segunda versão.** "Comparar propostas" leva ao detalhe
+  com `#comparar` (`compareHref`); a seção do mapa tem esse `id` e o detalhe rola
+  até ela ao montar, porque a âncora nativa dispara antes do fetch. Nenhum preço
+  ou selo é calculado no Meu dia: `comparison-map-model.ts` segue a única fonte.
+- **Sem bloco de rotas nem de histórico de fretes** — o mock "A3 · Resolver na
+  home" tinha; a Home não traz.
+- **Avisos de cotação** (três interruptores e "a partir de N propostas") ficam
+  em `quotation-notices`, só neste navegador; nenhum aviso é enviado e o texto
+  da tela diz isso.
+
+Quatro abas, nesta ordem (até 08/12/2026; ver acima). **Funil** = cotação em andamento; **Histórico** =
 cotação fechada, só leitura. Nenhuma coluna de cotação fechada no kanban, nenhum
 número repetido entre topo e colunas.
 
