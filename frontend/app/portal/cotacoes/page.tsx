@@ -1,15 +1,15 @@
 'use client';
 import { Suspense } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { History, KanbanSquare, CheckCircle2, ListTodo } from 'lucide-react';
+import { History, KanbanSquare, CheckCircle2, LayoutDashboard } from 'lucide-react';
 import { LoaderComponent } from '@arboria-tech/arboria-ui';
 import { useMyQuotations, useMyClient } from '@/hooks/use-portal-quotations';
 import { Button } from '@/components/ui';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { PagePortalHeader } from '../_shared/page-header';
 import { FunnelTab } from './components/funnel-tab';
-import { MyDayTab } from './components/my-day-tab';
-import { resolveCotacoesTab } from './lib/my-day-model';
+import { OverviewTab } from './components/overview-tab';
+import { OVERVIEW_TAB, resolveCotacoesTab } from './lib/overview-model';
 import { HistoryTab } from './components/history-tab';
 import { useLocalRequests } from './lib/local-requests';
 import { ApprovedTab } from './components/approved-tab';
@@ -22,7 +22,7 @@ import { PortalLoadError } from '@/app/portal/_shared/portal-load-error';
 function PortalCotacoesContent() {
   const router = useRouter();
   const params = useSearchParams();
-  const { data: apiData, isLoading, isError } = useMyQuotations();
+  const { data: apiData, isLoading, isError, mutate } = useMyQuotations();
   const { client } = useMyClient();
   const data = usePreparationData(apiData, client?.id);
   const local = useLocalRequests(client?.id);
@@ -48,8 +48,9 @@ function PortalCotacoesContent() {
       ]),
     ) as typeof data.buckets,
   };
-  // Sem `tab`, abre o Meu dia. `?tab=funil` (e `?destaque=`, que nunca levou
-  // `tab`) continua abrindo o Kanban: ver `resolveCotacoesTab`.
+  // Sem `tab`, abre a Visão geral; `?tab=meu-dia` (o nome até 08/12/2026)
+  // também. `?tab=funil` (e `?destaque=`, que nunca levou `tab`) continua
+  // abrindo o Kanban: ver `resolveCotacoesTab`.
   const tab = resolveCotacoesTab(params);
   const changeTab = (value: string) => {
     const next = new URLSearchParams(params.toString());
@@ -68,9 +69,9 @@ function PortalCotacoesContent() {
       />
       <Tabs value={tab} onValueChange={changeTab} className="space-y-6">
         <TabsList className="max-sm:[&>button]:mx-0 max-sm:[&>button]:flex-1 max-sm:[&>button]:gap-1 max-sm:[&>button]:px-1 max-sm:[&>button]:text-xs max-sm:[&>button>svg]:hidden">
-          <TabsTrigger value="meu-dia" className="gap-2">
-            <ListTodo className="h-4 w-4" />
-            Meu dia
+          <TabsTrigger value={OVERVIEW_TAB} className="gap-2">
+            <LayoutDashboard className="h-4 w-4" />
+            Visão geral
           </TabsTrigger>
           <TabsTrigger value="funil" className="gap-2">
             <KanbanSquare className="h-4 w-4" />
@@ -90,12 +91,13 @@ function PortalCotacoesContent() {
             </span>
           </TabsTrigger>
         </TabsList>
-        <TabsContent value="meu-dia">
-          <MyDayTab
+        <TabsContent value={OVERVIEW_TAB}>
+          <OverviewTab
             data={data}
             approved={approved}
             reviews={reviews}
             localRequests={local.rows}
+            onRefresh={mutate}
           />
         </TabsContent>
         <TabsContent value="funil">

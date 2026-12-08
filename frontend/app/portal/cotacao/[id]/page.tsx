@@ -66,7 +66,7 @@ import {
   readShipmentPoStore,
 } from '../../_shared/demo/use-shipment-po-review';
 import { V2_STAGE_DESCRIPTIONS } from '../../_shared/demo/quotation-review';
-import { COMPARE_ANCHOR } from '../../cotacoes/lib/my-day-model';
+import { COMPARE_ANCHOR } from '../../cotacoes/lib/overview-model';
 import {
   EvidenceBody,
   evidenceFootnote,
@@ -304,7 +304,7 @@ function QuotationDetail({
     );
   };
 
-  // Vindo do "Meu dia" (`#comparar`): o detalhe monta depois do fetch, então a
+  // Vindo da Visão geral (`#comparar`): o detalhe monta depois do fetch, então a
   // rolagem nativa da âncora não acha a seção; rola uma vez, ao montar.
   useEffect(() => {
     if (window.location.hash === `#${COMPARE_ANCHOR}`)
