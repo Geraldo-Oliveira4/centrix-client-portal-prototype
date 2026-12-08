@@ -375,7 +375,154 @@
     });
   }
 
-  const api = { FILTERS, MIN_SAMPLE, calendarMonth, subSeries, barText, DESTINATION_HINT, readFilters, writeFilters, activeCount, matches, applyFilters, options, filterOptions, selectAllValues, clearFilter, periodStrip, kpiDefinition, viewSummary, reportContext, previousRange, inRange, comparisonCaption, kpi, monthly, funnel, stageDelays, ranking, questions, commitments, valueOf };
+  // ------------------------------------- ajustes da validação de 07/12/2026 ---
+  /**
+   * MODAL DO FRETE. O modal sai da ROTA do embarque (modo + equipamento da
+   * fixture: "Marítimo FCL", "Marítimo LCL"), nunca de lista fixa: aparece no
+   * seletor só o modal que existe nos dados. Frete de modais diferentes nunca
+   * vira um número só, por isso o bloco recorta TUDO (valor, variação e
+   * minigráfico) pelo modal escolhido. Não existe filtro global de modal: o
+   * seletor é do bloco e roda DENTRO do recorte dos filtros globais.
+   */
+  function modalOf(D, o) {
+    const r = D.routes.find((x) => x.id === o.route);
+    if (!r) return null;
+    const eq = /LCL/.test(r.equipment) ? 'LCL' : /FCL/.test(r.equipment) ? 'FCL' : '';
+    return [r.mode, eq].filter(Boolean).join(' ');
+  }
+  /** Os modais da base inteira, com quantos embarques cada um tem em `ops`. */
+  function freightModals(D, ops) {
+    const all = [...new Set(D.operations.map((o) => modalOf(D, o)).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'pt-BR'));
+    return all.map((value) => ({ value, label: value, count: ops.filter((o) => modalOf(D, o) === value).length }));
+  }
+  /** O modal pedido (`requested`, da URL) quando existe nos dados; senão o de mais embarques no recorte. */
+  function freightModal(D, ops, requested) {
+    const opts = freightModals(D, ops);
+    if (opts.some((o) => o.value === requested)) return requested;
+    const withShips = opts.filter((o) => o.count).sort((a, b) => b.count - a.count || a.label.localeCompare(b.label, 'pt-BR'));
+    return withShips.length ? withShips[0].value : null;
+  }
+  const byModal = (D, ops, modal) => ops.filter((o) => modalOf(D, o) === modal);
+
+  /**
+   * TRÂNSITO TOTAL POR ETAPA: o tempo médio, em dias, de cada etapa da PO à
+   * entrega final, e o total = SOMA DAS MÉDIAS. Cada etapa tem a própria base
+   * (embarques com as duas datas). As médias são arredondadas a UMA casa e o
+   * total soma as médias JÁ ARREDONDADAS (em décimos inteiros, sem erro de ponto
+   * flutuante): o que a tela mostra sempre fecha a conta.
+   * Previsto × realizado: o previsto de cada etapa sai das datas planejadas que
+   * a fixture já tem (readyPlan, collectPlan, departPlan, arrivePlan,
+   * finalPlan). A data da PO (`poDate`) é derivada em data.js.
+   */
+  const TRANSIT_STAGES = [
+    { id: 'po', label: 'PO → carga pronta', from: 'poDate', to: 'ready', planFrom: 'poDate', planTo: 'readyPlan' },
+    { id: 'pre', label: 'Prontidão → coleta', from: 'ready', to: 'collect', planFrom: 'readyPlan', planTo: 'collectPlan' },
+    { id: 'origin', label: 'Coleta → embarque', from: 'collect', to: 'depart', planFrom: 'collectPlan', planTo: 'departPlan' },
+    { id: 'sea', label: 'Embarque → chegada ao destino', from: 'depart', to: 'arrive', planFrom: 'departPlan', planTo: 'arrivePlan' },
+    { id: 'last', label: 'Chegada → entrega final', from: 'arrive', to: 'final', planFrom: 'arrivePlan', planTo: 'finalPlan' },
+  ];
+  function transitStages(D, ops) {
+    const stages = TRANSIT_STAGES.map((st) => {
+      const done = ops.filter((o) => o[st.from] && o[st.to]);
+      const n = done.length;
+      if (!n) return { id: st.id, label: st.label, n: 0, avg: null, plan: null, deviation: null, tenths: null };
+      const tenths = Math.round((done.reduce((a, o) => a + D.days(o[st.from], o[st.to]), 0) * 10) / n);
+      const planTenths = Math.round((done.reduce((a, o) => a + D.days(o[st.planFrom], o[st.planTo]), 0) * 10) / n);
+      return { id: st.id, label: st.label, n, avg: tenths / 10, plan: planTenths / 10, deviation: (tenths - planTenths) / 10, tenths };
+    });
+    const complete = stages.every((s) => s.tenths != null);
+    const total = complete ? stages.reduce((a, s) => a + s.tenths, 0) / 10 : null;
+    // A etapa que mais passa do previsto (desempate: a primeira da cadeia). Sem
+    // nenhuma acima do previsto, não há destaque.
+    let worst = null;
+    for (const s of stages) if (s.deviation != null && s.deviation > 0 && (!worst || s.deviation > worst.deviation)) worst = s;
+    return { stages, total, complete, worst };
+  }
+  /** "28,6": uma casa decimal, vírgula. O MESMO formato para etapas e total. */
+  const daysOne = (v) => (v == null ? '—' : v.toFixed(1).replace('.', ','));
+
+  /**
+   * DESTAQUES DO PERÍODO: melhor rota, agente de carga e exportador do recorte.
+   * Critério: maior % de entrega final no prazo (comparado pela fração exata,
+   * não pelo percentual arredondado); empate: MAIS ENTREGAS REALIZADAS (a base
+   * maior sustenta melhor o mesmo percentual); depois o nome, para o resultado
+   * nunca depender da ordem dos dados. Só concorre quem tem
+   * HIGHLIGHT_MIN_DELIVERIES entregas finais realizadas no recorte (não
+   * embarques: sem entrega não há percentual). Ninguém atinge o mínimo: `null`,
+   * e o cartão diz "Poucos embarques para destacar". (Revisão do PR #39: antes
+   * eram 3 embarques e o desempate era o menor frete médio.)
+   */
+  const HIGHLIGHT_MIN_DELIVERIES = 3;
+  /* Regra de segurança: um "melhor" abaixo de 50% no prazo não é destaque, é o
+     menos ruim. O cartão diz "Nenhum destaque no período" em vez de um nome. */
+  const HIGHLIGHT_MIN_RATE = 50;
+  const HIGHLIGHT_DIMS = [['rota', 'Melhor rota'], ['ag', 'Melhor agente de carga'], ['exp', 'Melhor exportador']];
+  function bestOf(D, ops, dim) {
+    const rows = ranking(D, ops, dim).filter((r) => r.final.eligible.length >= HIGHLIGHT_MIN_DELIVERIES);
+    rows.sort((a, b) => (b.final.good * a.final.eligible.length - a.final.good * b.final.eligible.length)
+      || b.final.eligible.length - a.final.eligible.length
+      || a.name.localeCompare(b.name, 'pt-BR'));
+    const w = rows[0];
+    return w ? { id: w.id, name: w.name, n: w.n, rate: w.final.rate, good: w.final.good, base: w.final.eligible.length } : null;
+  }
+  /* O vencedor, ou null quando ninguém tem a amostra mínima OU quando o melhor
+     fica abaixo de HIGHLIGHT_MIN_RATE (comparado pela fração exata). */
+  function highlight(D, ops, dim) {
+    const w = bestOf(D, ops, dim);
+    return w && w.good * 100 >= HIGHLIGHT_MIN_RATE * w.base ? w : null;
+  }
+  /* `reason` diz por que não há vencedor: 'amostra' (ninguém com o mínimo de
+     entregas) ou 'baixo' (o melhor ficou abaixo de 50% no prazo). */
+  function highlights(D, ops) {
+    return HIGHLIGHT_DIMS.map(([dim, title]) => {
+      const best = bestOf(D, ops, dim), winner = highlight(D, ops, dim);
+      return { dim, title, winner, reason: winner ? null : best ? 'baixo' : 'amostra' };
+    });
+  }
+  const HIGHLIGHT_NONE = { amostra: 'Poucos embarques para destacar', baixo: 'Nenhum destaque no período' };
+  /**
+   * FRETE POR MÊS SÓ COM MÊS FECHADO (revisão do PR #39). Um mês ainda em curso
+   * tem só parte dos embarques e, no gráfico, leria como queda que não existe.
+   * A regra é a de mês fechado da tela (`calendarMonth`): o mês está fechado
+   * quando o corte já passou do último dia dele. O mês do fim do período, se
+   * ainda aberto, sai das barras e volta à parte, como `partial`, para a tela
+   * dizer o valor até agora sem desenhá-lo como barra.
+   */
+  function closedMonths(D, key, ops, endDate, cutoff, months = 6) {
+    const ym = endDate.slice(0, 7), [y, m] = ym.split('-').map(Number);
+    const monthEnd = `${ym}-${String(lastDayOf(y, m - 1)).padStart(2, '0')}`;
+    if (monthEnd <= cutoff) return { series: monthly(D, key, ops, endDate, months), partial: null };
+    const prevEnd = fromDay(toDay(`${ym}-01`) - 1);
+    const group = ops.filter((o) => o.readyPlan.slice(0, 7) === ym), base = baseOf(D, key, group);
+    return {
+      series: monthly(D, key, ops, prevEnd, months),
+      partial: { ym, label: MONTHS_FULL[m - 1], until: endDate < cutoff ? endDate : cutoff, n: group.length, base, value: base ? valueOf(D, key, group) : null },
+    };
+  }
+
+  /**
+   * A mesma regra de mês fechado, para o minigráfico do card de frete (revisão
+   * do PR #39). `subSeries` corta o período em meses; se a última barra é de um
+   * mês ainda em curso (último dia depois do corte), ela sai e volta à parte,
+   * no mesmo formato do `partial` de `closedMonths`. Série por semana ou dia
+   * fica como está: a regra é de mês.
+   */
+  function closeSeries(series, cutoff) {
+    const bars = series.bars || [], last = bars[bars.length - 1];
+    if (series.grain !== 'month' || !last) return { series, partial: null };
+    const ym = last.start.slice(0, 7), [y, m] = ym.split('-').map(Number);
+    const monthEnd = `${ym}-${String(lastDayOf(y, m - 1)).padStart(2, '0')}`;
+    if (monthEnd <= cutoff) return { series, partial: null };
+    return {
+      series: { ...series, bars: bars.slice(0, -1) },
+      partial: { ym, label: MONTHS_FULL[m - 1], until: last.end < cutoff ? last.end : cutoff, n: last.n, base: last.base, value: last.value },
+    };
+  }
+
+  /** "92% das entregas no prazo · 14 embarques". */
+  const highlightText = (w) => `${w.rate}% das entregas no prazo · ${w.n} ${w.n === 1 ? 'embarque' : 'embarques'}`;
+
+  const api = { closedMonths, closeSeries, modalOf, freightModals, freightModal, byModal, TRANSIT_STAGES, transitStages, daysOne, HIGHLIGHT_MIN_DELIVERIES, HIGHLIGHT_MIN_RATE, HIGHLIGHT_NONE, HIGHLIGHT_DIMS, highlight, highlights, highlightText, FILTERS, MIN_SAMPLE, calendarMonth, subSeries, barText, DESTINATION_HINT, readFilters, writeFilters, activeCount, matches, applyFilters, options, filterOptions, selectAllValues, clearFilter, periodStrip, kpiDefinition, viewSummary, reportContext, previousRange, inRange, comparisonCaption, kpi, monthly, funnel, stageDelays, ranking, questions, commitments, valueOf };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.IntelEngine = api;
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -6,7 +6,7 @@
 // Regras:
 //   1. Só se afirma a fonte que foi validada. Hoje: a Entrega final vem do
 //      sistema de gestão de processos de importação (data de entrega ao cliente
-//      contra a data prevista de entrega). O resto fica "Fonte a confirmar" até
+//      contra a data em que o cliente precisava da carga). O resto fica "Fonte a confirmar" até
 //      o time validar (está na lista "a validar" da PR).
 //   2. Métrica que só existe com a integração ao sistema de gestão leva o aviso
 //      INTEGRATED_NOTICE. Hoje: Entrega final. Isso separa o que a versão sem
@@ -21,7 +21,9 @@
 
   /** D1 e D2: as fórmulas validadas, escritas uma vez. */
   const FORMULAS = {
-    final: 'Entrega final no prazo = entregas ao cliente realizadas até a data prevista de entrega ÷ entregas realizadas que tinham data prevista. A entrega é a recebida pelo cliente (fábrica ou armazém final), não a chegada ao porto.',
+    // 07/12/2026 (validação com o dono do produto): a referência é a data em que
+    // o cliente precisava da carga (informada na cotação).
+    final: 'Compara a data de entrega final com a data em que você precisava da carga, informada na cotação. Quando essa data não foi informada, usamos a data prevista da cotação fechada, calculada pela plataforma.',
     port: 'Chegada ao destino no prazo = chegadas realizadas até a data prevista de chegada ÷ chegadas realizadas com data prevista. Considera o porto ou aeroporto de descarga.',
   };
 

@@ -22,14 +22,26 @@
   const CARDS = [
     { id: 'entrega_final', theme: 'prazo', label: 'Entrega final no prazo', desc: 'O resultado do período, com a variação' },
     { id: 'funil', theme: 'prazo', label: 'Onde o prazo se perde', desc: 'Prontidão, Chegada e Entrega final lado a lado' },
+    { id: 'transito_etapas', theme: 'prazo', label: 'Trânsito total por etapa', desc: 'Tempo médio de cada etapa, da PO à entrega final' },
     { id: 'frete', theme: 'custo', label: 'Frete contratado', desc: 'O frete do período contra o anterior' },
     { id: 'embarques', theme: 'volume', label: 'Embarques no recorte', desc: 'O volume do período contra o anterior' },
+    { id: 'destaques', theme: 'prazo', label: 'Destaques do período', desc: 'Melhor rota, agente de carga e exportador' },
     { id: 'evolucao_prazo', theme: 'prazo', label: 'Evolução do prazo por etapa', desc: 'Prazo por etapa nos últimos 6 meses' },
     { id: 'evolucao_frete', theme: 'custo', label: 'Evolução do frete', desc: 'Frete por mês nos últimos 6 meses' },
     { id: 'trechos', theme: 'prazo', label: 'Onde os tempos excedem o previsto', desc: 'Os 5 trechos da cadeia' },
   ];
   const STORE_KEY = 'centrix:inteligencia:personalizacao';
   const ONBOARDING_KEY = 'centrix:inteligencia:onboarding-visto';
+  /**
+   * CARD NOVO NASCE LIGADO (07/12/2026). O formato guardado continua o da Home
+   * (`{ themes, enabled_cards }`), que não distingue "desliguei" de "ainda não
+   * existia". Por isso `save` grava também, numa chave à parte, os cards que
+   * existiam naquele momento; ao ler, card que a escolha salva não conhecia e cujo
+   * tema está ligado entra ligado. Sem a chave (escolha salva antes de 07/12),
+   * conhecidos são os cards de antes desta data.
+   */
+  const KNOWN_KEY = 'centrix:inteligencia:cards-conhecidos';
+  const CARDS_BEFORE_1207 = ['entrega_final', 'funil', 'frete', 'embarques', 'evolucao_prazo', 'evolucao_frete', 'trechos'];
   const THEME_IDS = THEMES.map(([id]) => id);
   const CARD_IDS = CARDS.map((c) => c.id);
 
@@ -47,12 +59,16 @@
     embarques: ['embarques'],
     evolucao: ['evolucao_prazo', 'evolucao_frete'],
     trechos: ['trechos'],
+    transito: ['transito_etapas'],
+    destaques: ['destaques'],
   };
   const DETAIL_LINKS = {
     resultado: { kind: 'portal', href: '/portal/embarques', name: 'Meus Embarques' },
     frete: { kind: 'aba', aba: 'rotas', name: 'Rotas' },
     embarques: { kind: 'portal', href: '/portal/embarques', name: 'Meus Embarques' },
     trechos: { kind: 'aba', aba: 'rotas', name: 'Rotas' },
+    transito: { kind: 'aba', aba: 'rotas', name: 'Rotas' },
+    // Destaques: cada cartão tem o próprio "Ver detalhes" (rota, agente, exportador).
   };
 
   const defaults = () => ({ themes: [...THEME_IDS], enabled_cards: [...CARD_IDS] });
@@ -161,14 +177,26 @@
   }
 
   function load(storage) {
-    try { const raw = storage.getItem(STORE_KEY); return raw ? normalize(JSON.parse(raw)) : defaults(); } catch { return defaults(); }
+    try {
+      const raw = storage.getItem(STORE_KEY);
+      if (!raw) return defaults();
+      const s = normalize(JSON.parse(raw));
+      let known = CARDS_BEFORE_1207;
+      try { const k = JSON.parse(storage.getItem(KNOWN_KEY)); if (Array.isArray(k)) known = k; } catch { /* sem a chave: escolha antiga */ }
+      const fresh = CARDS.filter((c) => !known.includes(c.id) && s.themes.includes(c.theme)).map((c) => c.id);
+      return fresh.length ? normalize({ themes: s.themes, enabled_cards: [...s.enabled_cards, ...fresh] }) : s;
+    } catch { return defaults(); }
   }
   function save(storage, state) {
-    try { storage.setItem(STORE_KEY, JSON.stringify(normalize(state))); return true; } catch { return false; }
+    try {
+      storage.setItem(STORE_KEY, JSON.stringify(normalize(state)));
+      try { storage.setItem(KNOWN_KEY, JSON.stringify(CARD_IDS)); } catch { /* a escolha já foi salva */ }
+      return true;
+    } catch { return false; }
   }
   /** "Refazer personalização do zero": apaga a escolha; a ausência é o padrão. */
   function clear(storage) {
-    try { storage.removeItem(STORE_KEY); return true; } catch { return false; }
+    try { storage.removeItem(STORE_KEY); storage.removeItem(KNOWN_KEY); return true; } catch { return false; }
   }
   /**
    * A introdução já foi vista? Storage indisponível conta como VISTA: sem onde
@@ -181,7 +209,7 @@
     try { storage.setItem(ONBOARDING_KEY, '1'); return true; } catch { return false; }
   }
 
-  const api = { THEMES, CARDS, STORE_KEY, ONBOARDING_KEY, BLOCKS, DETAIL_LINKS, defaults, normalize, toggleTheme, setCard, visibleCards, cardsByTheme, cardStates, activate, choiceSummary, isDefault, STEP3_CARDS, step3Summary, load, save, clear, onboardingSeen, markOnboardingSeen };
+  const api = { THEMES, CARDS, STORE_KEY, KNOWN_KEY, ONBOARDING_KEY, BLOCKS, DETAIL_LINKS, defaults, normalize, toggleTheme, setCard, visibleCards, cardsByTheme, cardStates, activate, choiceSummary, isDefault, STEP3_CARDS, step3Summary, load, save, clear, onboardingSeen, markOnboardingSeen };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.IntelPersonalize = api;
 })(typeof window !== 'undefined' ? window : globalThis);

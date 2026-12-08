@@ -88,7 +88,7 @@ test('item 2: na fixture, as três frases são calculadas, sem palavra de julgam
       assert.ok(f.text.includes(`${e.rate}% (${e.name}, ${e.good} de ${e.base})`));
     }
   }
-  assert.equal(T.recortFact('ag', T.entityRows(D, cur, 'ag')).text, 'Chegada ao destino no prazo vai de 57% (Alpha Logistics, 4 de 7) a 80% (Gamma Freight, 4 de 5) entre os agentes com base de 3 ou mais.');
+  assert.equal(T.recortFact('ag', T.entityRows(D, cur, 'ag')).text, 'Chegada ao destino no prazo vai de 63% (Alpha Logistics, 5 de 8) a 100% (Gamma Freight, 6 de 6) entre os agentes com base de 3 ou mais.');
 });
 
 test('item 2: a frase responde ao recorte (filtro muda o texto; recorte vazio cai na frase neutra)', () => {
@@ -99,27 +99,29 @@ test('item 2: a frase responde ao recorte (filtro muda o texto; recorte vazio ca
 });
 
 test('item 2: a linha de concentração preserva o que os três cartões diziam', () => {
-  assert.equal(T.concentrationLine('ag', T.entityRows(D, cur, 'ag'), cur.length), '4 agentes · 26 embarques · maior participação 35% (Alpha Logistics, 9 de 26) · os 2 maiores somam 62%');
-  assert.match(T.concentrationLine('exp', T.entityRows(D, cur, 'exp'), cur.length), /^5 exportadores · 26 embarques · maior participação 27% \(.+, 7 de 26\) · os 2 maiores somam 54%/);
-  assert.match(T.concentrationLine('rota', T.entityRows(D, cur, 'rota'), cur.length), /^5 rotas · 26 embarques · maior participação 35% \(Shanghai → Santos, 9 de 26\) · os 2 maiores somam 54%$/);
+  assert.equal(T.concentrationLine('ag', T.entityRows(D, cur, 'ag'), cur.length), '4 agentes · 30 embarques · maior participação 33% (Alpha Logistics, 10 de 30) · os 2 maiores somam 60%');
+  assert.match(T.concentrationLine('exp', T.entityRows(D, cur, 'exp'), cur.length), /^5 exportadores · 30 embarques · maior participação 23% \(.+, 7 de 30\) · os 2 maiores somam 47%/);
+  assert.match(T.concentrationLine('rota', T.entityRows(D, cur, 'rota'), cur.length), /^7 rotas · 30 embarques · maior participação 30% \(Shanghai → Santos, 9 de 30\) · os 2 maiores somam 47% · 1 com amostra pequena \(menos de 3 embarques\)$/);
   assert.equal(T.concentrationLine('ag', [named('Só', rate(1, 1))].map((r) => ({ ...r, n: 1, share: 100, small: true })), 1), '1 agente · 1 embarque · maior participação 100% (Só, 1 de 1) · 1 com amostra pequena (menos de 3 embarques)');
 });
 
 // ------------------------------------------------------------- reconciliação ---
 // Os totais do recorte padrão NÃO mudam com as subabas v2 (regra do pedido).
+// 07/12/2026: a fixture ganhou 4 embarques aéreos neste recorte (26 -> 30);
+// os totais abaixo são os novos, e a regra (tudo soma o mesmo) é a de sempre.
 const TOTALS = {
-  ag: { alpha: 9, gamma: 7, delta: 6, beta: 4 },
-  rota: { shanghai: 9, ningbo: 5, genova: 4, hamburgo: 4, newyork: 4 },
-  exp: { east: 7, yang: 7, nord: 4, lig: 4, hud: 4 },
+  ag: { alpha: 10, gamma: 8, delta: 8, beta: 4 },
+  rota: { shanghai: 9, ningbo: 5, genova: 4, hamburgo: 4, newyork: 4, jfk: 3, hamair: 1 },
+  exp: { east: 7, yang: 7, hud: 7, nord: 5, lig: 4 },
 };
 const sumBy = (rows, key) => rows.reduce((m, r) => { m[r[key]] = (m[r[key]] || 0) + r.n; return m; }, {});
 
-test('reconciliação: embarques por agente, rota e exportador são os de sempre e somam 26', () => {
-  assert.equal(cur.length, 26);
+test('reconciliação: embarques por agente, rota e exportador são os de sempre e somam 30', () => {
+  assert.equal(cur.length, 30);
   for (const dim of ['ag', 'rota', 'exp']) {
     const got = Object.fromEntries(T.entityRows(D, cur, dim).map((r) => [r.id, r.n]));
     assert.deepEqual(got, TOTALS[dim], dim);
-    assert.equal(Object.values(got).reduce((a, b) => a + b, 0), 26);
+    assert.equal(Object.values(got).reduce((a, b) => a + b, 0), 30);
   }
 });
 
@@ -203,7 +205,7 @@ test('item 4: "Quem atende este exportador" sai dos embarques existentes e recon
     }
     for (let i = 1; i < rows.length; i++) assert.ok(rows[i - 1].n >= rows[i].n);
   }
-  assert.equal(total, 26);
+  assert.equal(total, 30);
   assert.deepEqual(T.exporterServers(D, cur, 'nao-existe'), []);
 });
 

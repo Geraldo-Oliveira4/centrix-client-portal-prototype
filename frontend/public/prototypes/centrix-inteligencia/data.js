@@ -18,10 +18,10 @@ const D_BASE = (() => {
   ];
   const agents = [{id:'alpha',name:'Alpha Logistics',initial:'AL',contact:'Camila Santos',preferred:true},{id:'beta',name:'Beta Cargo',initial:'BC',contact:'Ricardo Lima',preferred:false},{id:'gamma',name:'Gamma Freight',initial:'GF',contact:'Juliana Alves',preferred:false},{id:'delta',name:'Delta Shipping',initial:'DS',contact:'Paula Reis',preferred:false}];
   const locations = {
-    ningbo:{name:'Ningbo',code:'CNNGB',type:'Porto',country:'China'},shanghai:{name:'Shanghai',code:'CNSHA',type:'Porto',country:'China'},itajai:{name:'Itajaí',code:'BRITJ',type:'Porto',country:'Brasil'},santos:{name:'Santos',code:'BRSSZ',type:'Porto',country:'Brasil'},hamburgo:{name:'Hamburgo',code:'DEHAM',type:'Porto',country:'Alemanha'},genova:{name:'Gênova',code:'ITGOA',type:'Porto',country:'Itália'},newyork:{name:'Nova York',code:'USNYC',type:'Porto',country:'EUA'},
+    ningbo:{name:'Ningbo',code:'CNNGB',type:'Porto',country:'China'},shanghai:{name:'Shanghai',code:'CNSHA',type:'Porto',country:'China'},itajai:{name:'Itajaí',code:'BRITJ',type:'Porto',country:'Brasil'},santos:{name:'Santos',code:'BRSSZ',type:'Porto',country:'Brasil'},hamburgo:{name:'Hamburgo',code:'DEHAM',type:'Porto',country:'Alemanha'},genova:{name:'Gênova',code:'ITGOA',type:'Porto',country:'Itália'},newyork:{name:'Nova York',code:'USNYC',type:'Porto',country:'EUA'},jfk:{name:'Nova York (JFK)',code:'USJFK',type:'Aeroporto',country:'EUA'},hamair:{name:'Hamburgo (HAM)',code:'DEHAM',type:'Aeroporto',country:'Alemanha'},viracopos:{name:'Campinas (Viracopos)',code:'BRVCP',type:'Aeroporto',country:'Brasil'},
     singapore:{name:'Singapura',code:'SGSIN',type:'Porto de conexão',country:'Singapura',extension:true},'east-factory':{name:'Eastbridge · unidade Ningbo',code:'',type:'Coleta / entrega',country:'China'},nordsite:{name:'Nordwerk · Hamburgo',code:'DEMO-COLETA-NORD',type:'Local de coleta',country:'Alemanha',extension:true},'aurora-factory':{name:'Aurora · unidade Joinville',code:'',type:'Coleta / entrega',country:'Brasil'}
   };
-  const routes = [{id:'ningbo',from:'ningbo',to:'itajai',collection:'east-factory',final:'aurora-factory',mode:'Marítimo',equipment:'FCL · 40 HC',preferred:true,agent:'alpha'},{id:'shanghai',from:'shanghai',to:'santos',collection:null,final:'aurora-factory',mode:'Marítimo',equipment:'FCL · 40 HC',preferred:false,agent:'beta'},{id:'hamburgo',from:'hamburgo',to:'itajai',collection:'nordsite',final:'aurora-factory',mode:'Marítimo',equipment:'LCL',preferred:true,agent:'gamma'},{id:'genova',from:'genova',to:'santos',collection:null,final:'aurora-factory',mode:'Marítimo',equipment:'FCL · 20 DC',preferred:false,agent:'alpha'},{id:'newyork',from:'newyork',to:'santos',collection:null,final:'aurora-factory',mode:'Marítimo',equipment:'FCL · 20 DC',preferred:false,agent:'delta'}];
+  const routes = [{id:'ningbo',from:'ningbo',to:'itajai',collection:'east-factory',final:'aurora-factory',mode:'Marítimo',equipment:'FCL · 40 HC',preferred:true,agent:'alpha'},{id:'shanghai',from:'shanghai',to:'santos',collection:null,final:'aurora-factory',mode:'Marítimo',equipment:'FCL · 40 HC',preferred:false,agent:'beta'},{id:'hamburgo',from:'hamburgo',to:'itajai',collection:'nordsite',final:'aurora-factory',mode:'Marítimo',equipment:'LCL',preferred:true,agent:'gamma'},{id:'genova',from:'genova',to:'santos',collection:null,final:'aurora-factory',mode:'Marítimo',equipment:'FCL · 20 DC',preferred:false,agent:'alpha'},{id:'newyork',from:'newyork',to:'santos',collection:null,final:'aurora-factory',mode:'Marítimo',equipment:'FCL · 20 DC',preferred:false,agent:'delta'},{id:'jfk',from:'jfk',to:'viracopos',collection:null,final:'aurora-factory',mode:'Aéreo',equipment:'Carga geral',preferred:false,agent:'delta'},{id:'hamair',from:'hamair',to:'viracopos',collection:'nordsite',final:'aurora-factory',mode:'Aéreo',equipment:'Carga geral',preferred:false,agent:'gamma'}];
   const skus = {
     'EC-240':{desc:'Conectores industriais',exporter:'east'},'EC-310':{desc:'Chicotes elétricos',exporter:'east'},
     'YP-115':{desc:'Resina PP granulada',exporter:'yang'},'YP-220':{desc:'Filme técnico',exporter:'yang'},
@@ -41,8 +41,14 @@ const D_BASE = (() => {
     ['hud','newyork','delta','FOB',['HP-410']],['east','shanghai','beta','FOB',['EC-310','EC-240']],['yang','shanghai','delta','CIF',['YP-115','YP-220']],['nord','hamburgo','delta','FOB',['NW-610','NW-720']],
     ['lig','genova','gamma','CIF',['LG-060']],['hud','newyork','alpha','EXW',['HP-520','HP-410']],['east','ningbo','gamma','FOB',['EC-310']],['yang','shanghai','alpha','FOB',['YP-220']]
   ];
-  const transitPlans = {ningbo:32,shanghai:34,hamburgo:22,genova:26,newyork:18};
-  const baseFreight = {ningbo:3200,shanghai:3400,hamburgo:1800,genova:2600,newyork:2200};
+  const transitPlans = {ningbo:32,shanghai:34,hamburgo:22,genova:26,newyork:18,jfk:3,hamair:4};
+  // DATA DA PO (07/12/2026, Trânsito total por etapa): a fixture não tinha data
+  // de emissão da PO. Ela é DERIVADA do compromisso de prontidão menos o prazo
+  // de produção combinado com cada exportador (fictício). Assim o previsto da
+  // etapa "PO → carga pronta" é esse prazo e o realizado acompanha o atraso de
+  // prontidão que a fixture já tinha: nenhum desvio novo foi inventado.
+  const poLeadDays = {east:30,yang:25,nord:20,lig:45,hud:21};
+  const baseFreight = {ningbo:3200,shanghai:3400,hamburgo:1800,genova:2600,newyork:2200,jfk:4600,hamair:5200};
   const condition = ['integra','integra','integra','avaria','integra','integra','integra','integra'];
   function makeOperation(i,[supplier,route,agent,incoterm,itemSkus],readyPlan){
     const month = Number(readyPlan.slice(5,7));
@@ -51,8 +57,12 @@ const D_BASE = (() => {
       : supplier==='east' ? (month<=5 ? (h%3?2:0) : month<=7 ? (h%4===0?1:0) : 0)
       : supplier==='yang' ? (h%4===0?2:0)
       : supplier==='lig' ? (h%5===0?4:0) : supplier==='hud' ? (h%5===1?3:0) : (h%7===0?1:0);
-    const transitExtra = agent==='beta' ? (month>=7 ? 3+h%3 : h%4===0?2:0) : agent==='gamma' ? (h%6===0?2:0) : agent==='delta' ? (h%7===0?1:0) : (h%9===0?1:0);
-    const portExtra = route==='shanghai'||route==='genova' ? (month===8 ? 2+h%2 : h%8===0?1:0) : route==='newyork' ? (month>=8?1:0) : 0;
+    const transitExtra = agent==='beta' ? (month>=7 ? 3+h%3 : h%4===0?2:0) : agent==='gamma' ? (readyPlan<'2026-06-01'&&h%6===0?2:0) : agent==='delta' ? (h%7===0?1:0) : (h%9===0?1:0);
+    // Congestionamento em Santos que segurou um lote só (prontidão prevista de 01 a
+    // 10/07/2026): "Chegada → entrega final" vira a etapa de maior variação sem
+    // derrubar a entrega final no prazo da Visão geral.
+    const santosJam = (route==='shanghai'||route==='genova'||route==='newyork') && readyPlan>='2026-07-01' && readyPlan<='2026-07-10' ? 11 : 0;
+    const portExtra = (route==='shanghai'||route==='genova' ? (month===8 ? 2+h%2 : h%8===0?1:0) : route==='newyork' ? (month>=8?1:0) : 0) + santosJam;
     const variant = route==='ningbo' && i%3===0 ? 'conexao' : 'direto';
     const transitPlan = transitPlans[route];
     const actualReady = add(readyPlan,readyDelay||0), collect=add(actualReady,2), depart=add(collect,4), arrive=add(depart,transitPlan+transitExtra),gate=add(arrive,3+portExtra), final=add(gate,2);
@@ -65,7 +75,7 @@ const D_BASE = (() => {
     const freight = Math.round(baseFreight[route]*(readyPlan>='2026-07-01'?1.08:1)+(i%3)*60);
     const freeTime = {agreed:21,granted:agent==='beta'&&month>=7?14:21};
     const bookingHours = agent==='beta' ? (month>=7?60:30) : agent==='gamma' ? 36 : agent==='delta' ? 24 : 20;
-    return {id:'DEMO-'+num,po:'PO '+(4521+i),sku:items[0].sku,cargo:items[0].desc,items,incoterm,country:companies.find(c=>c.id===supplier).country,supplier,route,agent,variant,readyPlan,ready:readyDelay===null?null:known(actualReady),collect:known(collect),depart:known(depart),arrive:known(arrive),gate:known(gate),final:known(final),collectPlan:add(readyPlan,2),departPlan:add(readyPlan,6),arrivePlan:add(readyPlan,6+transitPlan),finalPlan:add(readyPlan,11+transitPlan),arriveForecast:arrive,finalForecast:final,transitPlan,docs,ordered:items[0].qty,received:known(final)&&receipt?(receipt==='parcial'?Math.round(items[0].qty*0.95):items[0].qty):null,condition:known(final)?condition[i%condition.length]:null,freight,cargoValue:i%10===3?null:({east:24000,yang:18000,nord:42000,lig:36000,hud:30000})[supplier],audit:known(arrive)?audit:'nao-auditada',extra:audit==='divergencia'?195:null,responseHours:bookingHours,freeTime,connectionIn:variant==='conexao'?known(add(depart,7)):null,connectionOut:variant==='conexao'?known(add(depart,10)):null};
+    return {id:'DEMO-'+num,po:'PO '+(4521+i),poDate:add(readyPlan,-poLeadDays[supplier]),sku:items[0].sku,cargo:items[0].desc,items,incoterm,country:companies.find(c=>c.id===supplier).country,supplier,route,agent,variant,readyPlan,ready:readyDelay===null?null:known(actualReady),collect:known(collect),depart:known(depart),arrive:known(arrive),gate:known(gate),final:known(final),collectPlan:add(readyPlan,2),departPlan:add(readyPlan,6),arrivePlan:add(readyPlan,6+transitPlan),finalPlan:add(readyPlan,11+transitPlan),arriveForecast:arrive,finalForecast:final,transitPlan,docs,ordered:items[0].qty,received:known(final)&&receipt?(receipt==='parcial'?Math.round(items[0].qty*0.95):items[0].qty):null,condition:known(final)?condition[i%condition.length]:null,freight,cargoValue:i%10===3?null:({east:24000,yang:18000,nord:42000,lig:36000,hud:30000})[supplier],audit:known(arrive)?audit:'nao-auditada',extra:audit==='divergencia'?195:null,responseHours:bookingHours,freeTime,connectionIn:variant==='conexao'?known(add(depart,7)):null,connectionOut:variant==='conexao'?known(add(depart,10)):null};
   }
   const operations = Array.from({length:60},(_,i)=>makeOperation(i,plan[i%plan.length],add('2026-03-02',Math.round(i*3.15))));
   // HISTÓRICO ANTERIOR (24/10/2026, Simulador de cenários): 19 embarques
@@ -81,13 +91,24 @@ const D_BASE = (() => {
     ...[0,1,2,3].map(k=>[['hud','newyork','gamma','FOB',['HP-410']],add('2025-05-05',k*30)]),
   ];
   olderPlan.forEach(([spec,ready],k)=>operations.push(makeOperation(60+k,spec,ready)));
+  // AÉREO (07/12/2026, filtro de modal do frete): 9 embarques fictícios em duas
+  // rotas aéreas coerentes com o catálogo. Hudson (sensores, lotes pequenos e
+  // frequentes) de Nova York (JFK) a Viracopos com a Delta e a Alpha; Nordwerk
+  // (peças de reposição urgentes) de Hamburgo (HAM) a Viracopos com a Gamma.
+  // De março a setembro, quatro deles nos últimos 90 dias da data-base.
+  const airPlan = [
+    ['hud','jfk','delta','EXW',['HP-410']],['nord','hamair','gamma','EXW',['NW-610']],['hud','jfk','alpha','EXW',['HP-520']],
+    ['hud','jfk','delta','EXW',['HP-520','HP-410']],['nord','hamair','gamma','EXW',['NW-720']],['hud','jfk','delta','EXW',['HP-410']],
+    ['nord','hamair','gamma','EXW',['NW-610']],['hud','jfk','alpha','EXW',['HP-410']],['hud','jfk','delta','EXW',['HP-520']]
+  ];
+  airPlan.forEach((spec,k)=>operations.push(makeOperation(60+olderPlan.length+k,spec,add('2026-03-09',k*22))));
   const metrics = {
     ready:{label:'Prontidão no prazo',source:'Compromisso da PO + confirmação do exportador',definition:'Prontidão realizada até o compromisso original, em dias corridos. Não mede transporte.',eligible:o=>!!o.ready,ok:o=>o.ready<=o.readyPlan,value:o=>`${o.readyPlan} → ${o.ready||'sem confirmação'}`},
     docs:{label:'Documentação sem correção',source:'Checklist da primeira versão documental',definition:'Primeira versão aceita sem correção entre entregas com checklist. Ausência de checklist não significa conformidade.',eligible:o=>!!o.docs,ok:o=>o.docs==='correta',value:o=>o.docs==='correta'?'Primeira versão aceita':o.docs==='corrigida'?'Correção de packing list registrada':'Checklist ausente'},
     quantity:{label:'Quantidade completa',source:'PO + comprovante de recebimento',definition:'Recebimentos com quantidade igual à pedida, por PO e SKU, entre registros com quantidade recebida. Não é OTIF.',eligible:o=>o.received!==null,ok:o=>o.received===o.ordered,value:o=>o.received===null?'Quantidade recebida não informada':`${o.received} / ${o.ordered} un. · ${o.sku}`},
     condition:{label:'Mercadoria íntegra',source:'Inspeção de recebimento',definition:'Inspeções sem avaria entre registros inspecionados. A ocorrência não define o responsável.',eligible:o=>!!o.condition,ok:o=>o.condition==='integra',value:o=>o.condition==='integra'?'Inspeção sem avaria':o.condition==='avaria'?'Embalagem amassada · causa não apurada':'Inspeção ausente'},
     port:{label:'Chegada ao destino no prazo',source:'Primeiro ETA contratado + evento de chegada',definition:'Chegada ao destino no prazo = chegadas realizadas até a data prevista de chegada ÷ chegadas realizadas com data prevista. Considera o porto ou aeroporto de descarga.',eligible:o=>!!o.arrive,ok:o=>o.arrive<=o.arrivePlan,value:o=>o.arrive?`${o.arrivePlan} → ${o.arrive} · ${Math.max(0,days(o.arrivePlan,o.arrive))} d de desvio`:'Chegada ainda prevista'},
-    final:{label:'Entrega final no prazo',source:'Compromisso final + comprovante de entrega',definition:'Entrega final no prazo = entregas ao cliente realizadas até a data prevista de entrega ÷ entregas realizadas que tinham data prevista. A entrega é a recebida pelo cliente (fábrica ou armazém final), não a chegada ao porto.',eligible:o=>!!o.final,ok:o=>o.final<=o.finalPlan,value:o=>o.final?`${o.finalPlan} → ${o.final}`:'Entrega ainda prevista'},
+    final:{label:'Entrega final no prazo',source:'Compromisso final + comprovante de entrega',definition:'Compara a data de entrega final com a data em que você precisava da carga, informada na cotação. Quando essa data não foi informada, usamos a data prevista da cotação fechada, calculada pela plataforma.',eligible:o=>!!o.final,ok:o=>o.final<=o.finalPlan,value:o=>o.final?`${o.finalPlan} → ${o.final}`:'Entrega ainda prevista'},
     audit:{label:'Cobrança sem diferença',source:'Proposta aceita + fatura + conferência',definition:'Conferências concluídas sem diferença entre casos com conclusão financeira. Em esclarecimento e não auditados ficam fora do denominador.',eligible:o=>['conforme','divergencia'].includes(o.audit),ok:o=>o.audit==='conforme',value:o=>({'conforme':'Conforme no escopo conferido','divergencia':'USD 195 fundamentados · não recuperados','inconclusiva':'Escopo em esclarecimento','nao-auditada':'Ainda não auditada'}[o.audit])},
     freight:{label:'Frete internacional contratado',source:'Proposta aceita',definition:'Soma em USD do frete internacional contratado. Exclui taxas, tributos e trecho terrestre; não é custo logístico total.',eligible:o=>o.freight!==null,amount:o=>o.freight,value:o=>`USD ${o.freight}`},
     cargo:{label:'Valor da mercadoria',source:'Commercial invoice',definition:'Soma em USD dos valores comerciais documentados das POs no recorte. Valores ausentes são excluídos; não mede toda a compra da empresa.',eligible:o=>o.cargoValue!==null,amount:o=>o.cargoValue,value:o=>o.cargoValue===null?'Commercial invoice ausente':`USD ${o.cargoValue}`}
@@ -99,7 +120,7 @@ const D_BASE = (() => {
   // TODAS as datas da fixture pelo mesmo número de dias (hoje − data-base), então
   // diferenças entre datas (trânsito, atraso, período) não mudam, e o corte vira
   // o hoje. Determinístico e só em memória.
-  const DATE_FIELDS = ['readyPlan','ready','collect','depart','arrive','gate','final','collectPlan','departPlan','arrivePlan','finalPlan','arriveForecast','finalForecast','connectionIn','connectionOut'];
+  const DATE_FIELDS = ['poDate','readyPlan','ready','collect','depart','arrive','gate','final','collectPlan','departPlan','arrivePlan','finalPlan','arriveForecast','finalForecast','connectionIn','connectionOut'];
   const validDay = d => /^\d{4}-\d{2}-\d{2}$/.test(d||'') && !Number.isNaN(Date.parse(d)) && new Date(d+'T12:00:00Z').toISOString().slice(0,10)===d;
   /** O "hoje" da demonstração: `?hoje=AAAA-MM-DD` (testes e screenshots) ou a data local de `now`. */
   function demoToday(search, now){

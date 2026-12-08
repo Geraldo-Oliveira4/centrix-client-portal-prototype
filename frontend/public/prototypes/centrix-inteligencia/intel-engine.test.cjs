@@ -7,13 +7,14 @@ const L = require('./intel-layout.js');
 const ids = (ops) => ops.map((o) => o.id).sort();
 const f = (q) => E.readFilters(new URLSearchParams(q));
 
-test('fixture: 60 embarques de março a setembro + 19 anteriores (histórico do Simulador), com os seis campos dos filtros', () => {
-  assert.equal(D.operations.length, 79);
-  const main = D.operations.slice(0, 60), older = D.operations.slice(60);
+test('fixture: 60 embarques de março a setembro + 19 anteriores (histórico do Simulador) + 9 aéreos (07/12), com os seis campos dos filtros', () => {
+  assert.equal(D.operations.length, 88);
+  const main = D.operations.slice(0, 60), older = D.operations.slice(60, 79), air = D.operations.slice(79);
   assert.equal(main[0].readyPlan.slice(0, 7), '2026-03');
   assert.equal(main.at(-1).readyPlan.slice(0, 7), '2026-09');
   assert.ok(older.every((o) => o.readyPlan < '2026-03-01'), 'o histórico anterior fica antes da série principal');
   assert.ok(older.every((o) => o.readyPlan < '2026-06-15'), 'e fora dos últimos 90 dias');
+  assert.ok(air.length === 9 && air.every((o) => D.routes.find((r) => r.id === o.route).mode === 'Aéreo'), 'os 9 aéreos vêm por último, nas rotas aéreas');
   for (const o of D.operations) {
     assert.ok(o.supplier && o.agent && o.route && o.incoterm && o.country);
     assert.ok(o.items.length >= 1 && o.items.every((i) => D.skus[i.sku]));
@@ -21,7 +22,7 @@ test('fixture: 60 embarques de março a setembro + 19 anteriores (histórico do 
   const count = (fn) => new Set(D.operations.flatMap(fn)).size;
   assert.equal(count((o) => [o.supplier]), 5);
   assert.equal(count((o) => [o.agent]), 4);
-  assert.equal(count((o) => [o.route]), 5);
+  assert.equal(count((o) => [o.route]), 7, 'cinco marítimas e duas aéreas');
   assert.deepEqual([...new Set(D.operations.map((o) => o.incoterm))].sort(), ['CIF', 'EXW', 'FOB']);
   assert.deepEqual([...new Set(D.operations.map((o) => o.country))].sort(), ['Alemanha', 'China', 'EUA', 'Itália']);
   const skus = count((o) => o.items.map((i) => i.sku));
@@ -187,7 +188,7 @@ const PERIOD = () => E.inRange(D.operations, RANGE);
 
 test('opções do dropdown: lista e contagem da base INTEIRA, nunca somem', () => {
   const opts = E.filterOptions(D, D.operations, PERIOD(), f('exp=hud'), 'rota');
-  assert.equal(opts.length, 5, 'as cinco rotas continuam na lista');
+  assert.equal(opts.length, 7, 'as sete rotas (cinco marítimas e duas aéreas) continuam na lista');
   const sh = opts.find((o) => o.value === 'shanghai');
   assert.equal(sh.count, D.operations.filter((o) => o.route === 'shanghai').length);
   assert.equal(sh.label, 'Shanghai → Santos');
@@ -208,7 +209,7 @@ test('combinações: dois filtros deixam base útil, três chegam à amostra peq
   const n = (q) => E.applyFilters(PERIOD(), f(q)).length;
   assert.ok(n('rota=shanghai&inc=FOB') >= 5);
   assert.ok(n('pais=China&inc=FOB') >= 5);
-  const three = E.applyFilters(PERIOD(), f('exp=hud&inc=EXW&sku=HP-520'));
+  const three = E.applyFilters(PERIOD(), f('exp=hud&inc=FOB&sku=HP-410'));
   assert.ok(three.length > 0 && three.length < E.MIN_SAMPLE);
   assert.equal(E.kpi(D, 'count', three, []).small, true);
 });

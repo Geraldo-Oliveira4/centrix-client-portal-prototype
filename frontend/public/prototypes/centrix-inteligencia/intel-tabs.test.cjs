@@ -107,7 +107,7 @@ test('amostra pequena: n < 3 marca a linha, n = 3 não', () => {
 test('resumo da aba: quantas entidades e concentração por volume', () => {
   const rows = T.entityRows(D, D.operations, 'rota');
   const sum = T.tabSummary(rows, D.operations.length);
-  assert.equal(sum.count, 5);
+  assert.equal(sum.count, 7);
   assert.equal(sum.top.name, 'Shanghai → Santos');
   const shanghai = D.operations.filter((o) => o.route === 'shanghai').length;
   assert.equal(sum.top.n, shanghai);
