@@ -261,7 +261,7 @@ export function MyDayTab({
   const drafts = localRequests;
   return (
     <div className="space-y-4">
-      <div className="grid gap-4 lg:grid-cols-3">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
         {stages.map((stage) => {
           const extra = stage.id === 'em_cotacao' ? drafts.length : 0;
           const quotationRows = stage.rows.slice(0, Math.max(0, MY_DAY_ROWS - Math.min(extra, MY_DAY_ROWS)));

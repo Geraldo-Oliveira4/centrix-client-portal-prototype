@@ -31,6 +31,7 @@ import { cn } from '@/lib/utils';
 
 import { portalFont } from '../portal-font';
 import { useIframeBottomBars } from './use-bottom-action-bar';
+import { useFloatingDodge } from './use-floating-dodge';
 import { restartTour } from './use-onboarding';
 import { setDemoValue, useDemoValue } from './demo/use-demo-store';
 import {
@@ -286,9 +287,12 @@ export function SupportLauncher() {
   const [mounted, setMounted] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
   const panel = useRef<HTMLDivElement>(null);
+  const root = useRef<HTMLDivElement>(null);
   // Sobe acima de qualquer barra de ação presa ao rodapé, inclusive as de
   // dentro dos iframes (floating-safe-area.ts).
   useIframeBottomBars(usePathname() ?? '');
+  // E desvia de controles que estejam sob o botão no meio da rolagem.
+  useFloatingDodge(root, trigger, open || !mounted);
 
   useEffect(() => setMounted(true), []);
 
@@ -315,6 +319,7 @@ export function SupportLauncher() {
 
   return createPortal(
     <div
+      ref={root}
       className={cn(
         'support-root',
         portalFont.variable,

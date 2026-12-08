@@ -70,3 +70,42 @@ export function rectFromIframe(iframeTop: number, child: BarRect): BarRect {
 
 /** Mensagem que os iframes do protótipo mandam (`_shared/floating-safe.js`). */
 export const IFRAME_BAR_MESSAGE = 'centrix:bottom-bar';
+
+// ------------------------------------------------- desvio de controles ---
+// "A Ajuda não cobre conteúdo" (08/12/2026). O fim da página já tem espaço
+// reservado (`portal-content-pad`), mas no meio da rolagem o botão, fixo no
+// canto, ainda podia cair em cima de um controle (um interruptor, um link). A
+// regra: se o retângulo do botão cruza um controle visível, ele sobe até ficar
+// logo acima do mais alto deles, com a mesma folga das barras. Repete porque,
+// ao subir, pode encontrar outro. Se não houver lugar livre dentro do teto, fica
+// onde estava: um botão que pula meia tela é pior do que a sobreposição rara.
+
+export interface Box {
+  top: number;
+  bottom: number;
+  left: number;
+  right: number;
+}
+
+/** Quanto o flutuante pode subir para desviar de um controle, em fração da janela. */
+export const DODGE_MAX_FRACTION = 0.4;
+
+const crosses = (a: Box, b: Box) =>
+  a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+
+/**
+ * Quanto o flutuante (`trigger`, medido SEM desvio) sobe para não cruzar nenhum
+ * `obstacle`. 0 quando já está livre ou quando não há lugar dentro de `max`.
+ */
+export function dodgeOffset(trigger: Box, obstacles: readonly Box[], max: number): number {
+  let offset = 0;
+  for (let i = 0; i < 12; i += 1) {
+    const at = { ...trigger, top: trigger.top - offset, bottom: trigger.bottom - offset };
+    const hits = obstacles.filter((o) => crosses(at, o));
+    if (hits.length === 0) return offset;
+    const next = Math.ceil(trigger.bottom - Math.min(...hits.map((h) => h.top)) + FLOATING_GAP_PX);
+    if (next > max || next <= offset) return 0;
+    offset = next;
+  }
+  return 0;
+}
