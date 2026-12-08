@@ -1,13 +1,15 @@
 'use client';
 import { Suspense } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { History, KanbanSquare, CheckCircle2 } from 'lucide-react';
+import { History, KanbanSquare, CheckCircle2, ListTodo } from 'lucide-react';
 import { LoaderComponent } from '@arboria-tech/arboria-ui';
 import { useMyQuotations, useMyClient } from '@/hooks/use-portal-quotations';
 import { Button } from '@/components/ui';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { PagePortalHeader } from '../_shared/page-header';
 import { FunnelTab } from './components/funnel-tab';
+import { MyDayTab } from './components/my-day-tab';
+import { resolveCotacoesTab } from './lib/my-day-model';
 import { HistoryTab } from './components/history-tab';
 import { useLocalRequests } from './lib/local-requests';
 import { ApprovedTab } from './components/approved-tab';
@@ -46,12 +48,9 @@ function PortalCotacoesContent() {
       ]),
     ) as typeof data.buckets,
   };
-  const tab =
-    params.get('tab') === 'aprovadas'
-      ? 'aprovadas'
-      : ['historico', 'fechadas', 'negadas'].includes(params.get('tab') || '')
-        ? 'historico'
-        : 'funil';
+  // Sem `tab`, abre o Meu dia. `?tab=funil` (e `?destaque=`, que nunca levou
+  // `tab`) continua abrindo o Kanban: ver `resolveCotacoesTab`.
+  const tab = resolveCotacoesTab(params);
   const changeTab = (value: string) => {
     const next = new URLSearchParams(params.toString());
     next.set('tab', value);
@@ -69,9 +68,13 @@ function PortalCotacoesContent() {
       />
       <Tabs value={tab} onValueChange={changeTab} className="space-y-6">
         <TabsList className="max-sm:[&>button]:mx-0 max-sm:[&>button]:flex-1 max-sm:[&>button]:gap-1 max-sm:[&>button]:px-1 max-sm:[&>button]:text-xs max-sm:[&>button>svg]:hidden">
+          <TabsTrigger value="meu-dia" className="gap-2">
+            <ListTodo className="h-4 w-4" />
+            Meu dia
+          </TabsTrigger>
           <TabsTrigger value="funil" className="gap-2">
             <KanbanSquare className="h-4 w-4" />
-            Em andamento
+            Kanban
           </TabsTrigger>
           <TabsTrigger value="aprovadas" className="gap-2">
             <CheckCircle2 className="h-4 w-4" /> Aprovadas
@@ -87,6 +90,14 @@ function PortalCotacoesContent() {
             </span>
           </TabsTrigger>
         </TabsList>
+        <TabsContent value="meu-dia">
+          <MyDayTab
+            data={data}
+            approved={approved}
+            reviews={reviews}
+            localRequests={local.rows}
+          />
+        </TabsContent>
         <TabsContent value="funil">
           {local.error && (
             <p

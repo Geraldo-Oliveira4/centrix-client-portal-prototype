@@ -8,6 +8,7 @@ import {
   barOccupancy,
   compactFloating,
   contentPadding,
+  dodgeOffset,
   floatingOffset,
   rectFromIframe,
 } from './floating-safe-area.ts';
@@ -57,4 +58,23 @@ test('rodapé de gaveta dentro de iframe vira coordenada da janela de fora', () 
   assert.equal(barOccupancy(outer, VH), 70);
   // Iframe terminando 32px acima da base (padding do layout) ainda conta.
   assert.equal(barOccupancy(rectFromIframe(138, { top: 660, bottom: 730 }), VH), 102);
+});
+
+test('desvio: livre fica onde está; em cima de um controle sobe até logo acima dele', () => {
+  const trigger = { top: 840, bottom: 884, left: 1330, right: 1424 };
+  assert.equal(dodgeOffset(trigger, [], 360), 0);
+  assert.equal(dodgeOffset(trigger, [{ top: 700, bottom: 720, left: 1330, right: 1424 }], 360), 0, 'acima, sem cruzar');
+  assert.equal(dodgeOffset(trigger, [{ top: 870, bottom: 894, left: 100, right: 300 }], 360), 0, 'mesma altura, outra coluna');
+  // O interruptor de "Cotação aprovada e embarque criado" sob a Ajuda.
+  assert.equal(dodgeOffset(trigger, [{ top: 870, bottom: 894, left: 1340, right: 1384 }], 360), 884 - 870 + FLOATING_GAP_PX);
+});
+
+test('desvio: ao subir encontra outro controle e sobe de novo; sem lugar no teto, não pula', () => {
+  const trigger = { top: 840, bottom: 884, left: 1330, right: 1424 };
+  const stacked = [
+    { top: 870, bottom: 894, left: 1340, right: 1384 },
+    { top: 820, bottom: 844, left: 1340, right: 1384 },
+  ];
+  assert.equal(dodgeOffset(trigger, stacked, 360), 884 - 820 + FLOATING_GAP_PX);
+  assert.equal(dodgeOffset(trigger, stacked, 40), 0);
 });

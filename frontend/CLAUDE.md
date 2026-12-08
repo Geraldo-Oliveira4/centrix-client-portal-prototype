@@ -2561,7 +2561,39 @@ A implementação anterior de `lib/control-tower.ts` e seus testes continuam dis
 
 ### Minhas Cotações — Funil, Histórico, Aprovadas e Reprovadas (`/portal/cotacoes/`)
 
-Quatro abas, nesta ordem. **Funil** = cotação em andamento; **Histórico** =
+**Desde 08/12/2026 a Home de Cotação abre em "Meu dia"** e as abas são, nesta
+ordem: **Meu dia** (padrão) · **Kanban** (o Funil de sempre, só o rótulo mudou;
+slug `funil`) · Aprovadas · Histórico. A aba sai de `resolveCotacoesTab`
+(`lib/my-day-model.ts`, puro e testado): sem `tab` abre o Meu dia; `?tab=funil`
+e `?destaque=<id>` (o cartão recém-enviado, link que nunca levou `tab`) abrem o
+Kanban; `fechadas`/`negadas` seguem no Histórico. Não confundir com o "Meu dia"
+da Central de trabalho (`/portal/visao-geral`), que é outra tela.
+
+- **Três etapas**, regra em `groupMyDay` sobre os baldes JÁ realocados pela V2
+  (`relocateBucketsV2`, o mesmo do Kanban): Em cotação (`aguardando_dados` +
+  `buscando_propostas`), Prontas para decidir (`aguardando_aprovacao` sem
+  `APROVADA_PELO_CLIENTE`) e Aprovadas nos últimos 30 dias (a mesma lista da aba
+  Aprovadas, por `closed_at`). No desktop as três ficam lado a lado
+  (`lg:grid-cols-3`), mesma altura, sem célula vazia.
+- **Comparar e aprovar são UM bloco.** Até 08/12/2026 havia "Prontas para
+  comparar" e "Para aprovar", separadas por uma marca deste navegador (o detalhe
+  gravava `quotation-compared` ao mostrar o mapa). Foi removida: nenhum dado do
+  backend separa as duas etapas, e uma regra local fazia a mesma cotação mudar de
+  bloco conforme o navegador. Não reintroduza a divisão sem uma marca de leitura
+  vinda do servidor. COTANDO com proposta fica em "Em cotação" de propósito: o
+  detalhe dela é a tela de preparo, sem o mapa.
+- **O comparativo não tem segunda versão.** "Comparar e escolher" leva ao detalhe
+  com `#comparar` (`compareHref`); a seção do mapa tem esse `id` e o detalhe rola
+  até ela ao montar, porque a âncora nativa dispara antes do fetch. Nenhum preço
+  ou selo é calculado no Meu dia: `comparison-map-model.ts` segue a única fonte.
+- **Sem bloco de rotas nem de histórico de fretes** — o mock "A3 · Resolver na
+  home" tinha; a Home não traz.
+- **Avisos de cotação** (três interruptores e "a partir de N propostas") ficam
+  em `quotation-notices`, só neste navegador; nenhum aviso é enviado e o texto
+  da tela diz isso. O link "Mais preferências" leva a
+  `/portal/preferencias/alertas` (canais e horário dos alertas), que já existia.
+
+Quatro abas, nesta ordem (até 08/12/2026; ver acima). **Funil** = cotação em andamento; **Histórico** =
 cotação fechada, só leitura. Nenhuma coluna de cotação fechada no kanban, nenhum
 número repetido entre topo e colunas.
 
@@ -2944,6 +2976,7 @@ escala de urgência e padrão de insight documentados no `DESIGN.md` da raiz.
 | Inteligência em blocos | `public/prototypes/centrix-inteligencia/app.js` (`overview`) | Executivo, Performance, Preços e rotas, Assistentes; uma camada de abas por bloco. Hashes antigos = "aba de um bloco"; rotas de detalhe intocadas |
 | Ajuda e suporte | `_shared/support-launcher.tsx`, `support-model.ts` | Só visual. Botão no inferior DIREITO, em portal no body, camada `--z-support` (globals.css), sem esconder por rolagem ou rota; a aba Demonstração fica no inferior esquerdo |
 | Flutuante nunca cobre ação primária (07/10/2026) | `_shared/floating-safe-area.ts` (puro) + `use-bottom-action-bar.ts`; iframes: `public/prototypes/_shared/floating-safe.js` | Barra presa ao rodapé registra-se (`useBottomActionBar` como ref; nos iframes, `.drawer-footer`/`.drawer-actions`/`[data-bottom-action-bar]`); a mais alta vira `--floating-bottom-offset` e Ajuda + Demonstração sobem acima dela; abaixo de 1024px a Ajuda fica só ícone; o conteúdo usa `.portal-content-pad`. Limpeza só pelo callback ref (`null`), nunca em `useEffect` — o ciclo extra do StrictMode desregistrava a barra |
+| Ajuda desvia de controles (08/12/2026) | `dodgeOffset` em `_shared/floating-safe-area.ts` (puro, testado) + `_shared/use-floating-dodge.ts` | No meio da rolagem, se o botão cruza um controle visível (link, botão, interruptor, campo, aba), ele sobe até logo acima do mais alto, com a folga das barras. O desvio usa `translateY` sem transição; o `bottom` continua só das barras de rodapé. Teto: 40% da janela; sem lugar livre, fica onde estava. Com o painel aberto, não se mexe. Não cobre controles dentro de iframes |
 | "?" de ajuda | `components/help-tip.tsx`, `_shared/quotation-help.ts` | Popover (toque + teclado), alvo de 44px; `ManualForm` só mostra com `helpTips` |
 | Boas-vindas | `_shared/onboarding.ts`, `onboarding-flow.tsx`, `use-onboarding.ts` | UM fluxo: tour → configuração inicial → temas da Home. Rotas preferidas têm UMA fonte (`centrix-proto-v2:onboarding`), lida por Configurações e Radar |
 | "Você já embarcou esta carga" | `_shared/history-match.ts` | Produto + origem + destino; a ação reaproveita "Cotar novamente" |

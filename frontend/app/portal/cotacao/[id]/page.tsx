@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { useParams, useSearchParams } from 'next/navigation';
 import {
   ArrowLeft,
@@ -66,6 +66,7 @@ import {
   readShipmentPoStore,
 } from '../../_shared/demo/use-shipment-po-review';
 import { V2_STAGE_DESCRIPTIONS } from '../../_shared/demo/quotation-review';
+import { COMPARE_ANCHOR } from '../../cotacoes/lib/my-day-model';
 import {
   EvidenceBody,
   evidenceFootnote,
@@ -303,6 +304,13 @@ function QuotationDetail({
     );
   };
 
+  // Vindo do "Meu dia" (`#comparar`): o detalhe monta depois do fetch, então a
+  // rolagem nativa da âncora não acha a seção; rola uma vez, ao montar.
+  useEffect(() => {
+    if (window.location.hash === `#${COMPARE_ANCHOR}`)
+      document.getElementById(COMPARE_ANCHOR)?.scrollIntoView({ block: 'start' });
+  }, []);
+
   const select = (p: PortalProposal) => {
     if (!deciding || proposalIssue(p)) return;
     setSelection(p.id);
@@ -536,7 +544,7 @@ function QuotationDetail({
 
       {proposals.length > 0 && (
         <ResponseOffers waiting={waiting} count={proposals.length}>
-          <section className={s.panel}>
+          <section id={COMPARE_ANCHOR} className={`${s.panel} scroll-mt-20`}>
             <div className={s.sectionHeading}>
               <div>
                 <h2>
