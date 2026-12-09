@@ -1535,9 +1535,19 @@ carga → ③ Agentes e prazo → ④ Revisar e enviar. Com a flag desligada a t
   primeira letra. O formulário completo fica em "Conferir o que a IA leu (N
   campos)", fechado com leitura e aberto sem ela; ali a pendência é SÓ a borda
   âmbar (`.pending-borders`), sem texto embaixo do campo nem caixa de chips. O
-  rodapé "Faltam N / Continuar" é `fixed` e não `sticky`: o `<main>` do portal
+  rodapé de progresso + "Continuar" é `fixed` e não `sticky`: o `<main>` do portal
   é `overflow-auto`, mas quem rola é a janela, e `sticky` nunca prende ali. Ele
   se registra em `useBottomActionBar` para a Ajuda subir.
+- **Polish de 09/12/2026** (relatório em `docs/nova-cotacao-polish-impeccable.md`):
+  rodapé com progresso que anda ("2 de 5 respondidas", `askedQuestions` /
+  `answeredProgress`, testados) e fio que enche; pergunta respondida fica ~0,65 s
+  com "ok" antes de sair; foco na primeira pendente ao entrar no ② (texto não
+  recebe foco no toque); Enter na última resposta de texto avança; entrada de
+  180 ms entre passos, nenhuma com movimento reduzido. **Sugestão de um campo que
+  é pergunta pendente mora DENTRO da pergunta** (`splitSuggestionsByQuestion`),
+  nunca também no bloco. **Escala única dos passos em `.quote-flow`**
+  (13/14/16/18/20, `globals.css`): tamanho novo entra lá, não como `text-[Npx]`.
+  Laranja só em "Continuar" e "Enviar solicitação"; "Usar todas" é secundário.
 - **Sim/Não em botões segmentados** (`segmented-choice.tsx`) só com
   `clientFacing`: o analista continua com o select. Linhas de dois campos viram
   uma coluna no celular (`pairGrid`), pela mesma razão do Incoterm cortado.

@@ -87,8 +87,8 @@ export function SegmentedChoice({
               }
             }}
             className={cn(
-              'flex-1 whitespace-nowrap rounded-md px-4 font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:flex-none',
-              size === 'lg' ? 'min-h-11 min-w-[5.5rem] text-[15px]' : 'min-h-9 min-w-[4.5rem] text-sm',
+              'flex-1 whitespace-nowrap rounded-md px-4 font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:flex-none',
+              size === 'lg' ? 'min-h-11 min-w-[5.5rem] text-base' : 'min-h-9 min-w-[4.5rem] text-sm',
               checked
                 ? 'bg-brand-indigo text-background shadow-sm'
                 : 'text-foreground hover:bg-muted',

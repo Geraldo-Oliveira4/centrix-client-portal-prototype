@@ -68,13 +68,15 @@ import {
   fieldAnchor,
   goToField,
 } from './field-blocks';
-import { PendingQuestions, type PendingQuestionsApi } from './pending-questions';
+import { PendingQuestions, ReadyCheck, type PendingQuestionsApi } from './pending-questions';
 import { SegmentedChoice, YES_NO_OPTIONS } from './segmented-choice';
-import { pendingCountLabel } from '@/app/portal/_shared/demo/quotation-checkout';
+import { answeredProgress, askedQuestions } from '@/app/portal/_shared/demo/quotation-checkout';
 import {
   ignoreSuggestion as addIgnored,
   ignoredFor,
   reconcileIgnored,
+  splitSuggestionsByQuestion,
+  suggestionValueLabel,
   type IgnoredSuggestions,
 } from '@/app/portal/_shared/demo/particularities-suggestions';
 import { useBottomActionBar } from '@/app/portal/_shared/use-bottom-action-bar';
@@ -760,6 +762,16 @@ export function ManualForm({ clientId, onQuotationCreated, disabled, clientDna, 
     };
   }, [questionsMode]);
   const pendingCount = report?.blocks.length ?? 0;
+  // Footer progress: every question this visit asked, answered or not, so the
+  // count WALKS ("2 de 5 respondidas") instead of "Faltam 5" standing still.
+  const asked = useRef<ReadonlySet<string>>(new Set());
+  asked.current = askedQuestions(asked.current, (report?.blocks ?? []).map((block) => block.field));
+  const progress = answeredProgress(asked.current.size, pendingCount);
+  // One decision, one place: a suggestion for a field that is a pending
+  // question is offered inside that question, not again in the block.
+  const { inQuestion: questionSuggestions, inBlock: blockSuggestions } = questionsMode
+    ? splitSuggestionsByQuestion(suggestions, new Set(blockMap.keys()))
+    : { inQuestion: new Map<string, ObservationSuggestion>(), inBlock: suggestions };
 
   const handleSubmit = async (values: ManualFormValues) => {
     // The button is disabled while anything blocks; this covers Enter in a field.
@@ -1179,18 +1191,26 @@ export function ManualForm({ clientId, onQuotationCreated, disabled, clientDna, 
               api={questionsApi}
               title={questionsFirst.title}
               readyLabel={blockedCopy?.ready ?? 'Tudo certo: nada falta para seguir.'}
+              suggestionFor={(field) => {
+                const suggestion = questionSuggestions.get(field as ObservationSuggestion['field']);
+                return suggestion
+                  ? {
+                      value: suggestionValueLabel(suggestion),
+                      apply: () => applySuggestion(suggestion),
+                    }
+                  : undefined;
+              }}
             />
             {/* The suggestions live HERE in this mode, not under the text box:
                 the full form starts folded, and a suggestion inside it was
                 one the client never saw. */}
-            {suggestions.length > 0 && (
+            {blockSuggestions.length > 0 && (
               <ObservationSuggestions
                 title="Encontramos no seu texto"
                 note="Em Particularidades você escreveu algo que tem campo próprio. Nada é preenchido sem o seu clique."
-                className="p-4"
-                suggestions={suggestions}
+                suggestions={blockSuggestions}
                 onUse={applySuggestion}
-                onUseAll={() => suggestions.forEach(applySuggestion)}
+                onUseAll={() => blockSuggestions.forEach(applySuggestion)}
                 onIgnore={ignoreSuggestion}
               />
             )}
@@ -2029,6 +2049,12 @@ export function ManualForm({ clientId, onQuotationCreated, disabled, clientDna, 
                 !footerBox && 'invisible',
               )}
             >
+              {/* The top hairline IS the progress: it fills as answers land. */}
+              <span
+                aria-hidden="true"
+                className="absolute inset-x-0 -top-px h-0.5 origin-left bg-brand-indigo transition-transform duration-300 ease-out motion-reduce:transition-none"
+                style={{ transform: `scaleX(${progress.total ? progress.answered / progress.total : 1})` }}
+              />
               <p role="status" className="flex items-center gap-1.5 text-sm font-medium">
                 {pendingCount > 0 ? (
                   <a
@@ -2039,14 +2065,14 @@ export function ManualForm({ clientId, onQuotationCreated, disabled, clientDna, 
                       top?.scrollIntoView({ behavior: 'smooth', block: 'start' });
                       top?.focus({ preventScroll: true });
                     }}
-                    className="text-portal-warning-ink underline-offset-4 hover:underline"
+                    className="tabular-nums text-foreground underline-offset-4 hover:underline"
                   >
-                    {pendingCountLabel(pendingCount)}
+                    {progress.label}
                   </a>
                 ) : (
                   <span className="flex items-center gap-1.5 text-portal-success-ink">
-                    <CheckCircle2 aria-hidden="true" className="h-4 w-4" />
-                    {pendingCountLabel(0)}
+                    <ReadyCheck />
+                    {progress.label}
                   </span>
                 )}
               </p>

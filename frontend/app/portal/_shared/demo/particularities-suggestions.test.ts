@@ -6,7 +6,9 @@ import {
   ignoredFor,
   reconcileIgnored,
   reviewOfferLabel,
+  splitSuggestionsByQuestion,
   suggestFromParticularities,
+  suggestionValueLabel,
 } from './particularities-suggestions.ts';
 
 test('data com "receber" vira data de chegada exigida', () => {
@@ -140,4 +142,20 @@ test('ignorar sob texto novo recomeça a lista em vez de somar à antiga', () =>
   assert.deepEqual(next, { text: 'Temos seguro próprio.', ids: ['insurance_required:false'] });
   assert.deepEqual(ignoreSuggestion(next, 'Temos seguro próprio.', 'insurance_required:false'), next);
   assert.equal(ignoredFor(next, 'Outro texto.').size, 0);
+});
+
+test('sugestão do campo de uma pergunta pendente vai para a pergunta, não para o bloco', () => {
+  const all = suggestFromParticularities(
+    'Precisamos receber até 08/01/2027. Não é perigosa. Temos seguro próprio.',
+  );
+  const { inQuestion, inBlock } = splitSuggestionsByQuestion(
+    all,
+    new Set(['porto_destino', 'carga_perigosa', 'client_reference']),
+  );
+  assert.deepEqual(Array.from(inQuestion.keys()), ['carga_perigosa']);
+  assert.equal(suggestionValueLabel(inQuestion.get('carga_perigosa')!), 'Não');
+  assert.deepEqual(inBlock.map((s) => s.field), ['data_limite_necessidade', 'insurance_required']);
+
+  // Respondida a pergunta, nada a dividir: tudo que sobrar fica no bloco.
+  assert.equal(splitSuggestionsByQuestion(all, new Set()).inBlock.length, 3);
 });

@@ -152,3 +152,25 @@ export function pendingCountLabel(count: number): string {
   if (count <= 0) return 'Tudo certo';
   return count === 1 ? 'Falta 1' : `Faltam ${count}`;
 }
+
+/**
+ * As perguntas que o ② já fez nesta visita: as pendentes de agora somadas às
+ * que já foram respondidas. Só cresce — uma pergunta respondida continua
+ * contando, e uma que aparece depois (o número UN de quem marcou "perigosa")
+ * entra no total. Devolve o MESMO conjunto quando nada mudou.
+ */
+export function askedQuestions(previous: ReadonlySet<string>, pending: readonly string[]): ReadonlySet<string> {
+  if (pending.every((field) => previous.has(field))) return previous;
+  return new Set([...Array.from(previous), ...pending]);
+}
+
+/**
+ * O rodapé do ②: um progresso que anda, no lugar de "Faltam N" parado.
+ * "2 de 5 respondidas"; "0 de 1 respondida"; sem pendência, "Tudo certo".
+ */
+export function answeredProgress(asked: number, pending: number): { label: string; answered: number; total: number } {
+  const total = Math.max(asked, pending);
+  const answered = total - pending;
+  if (pending <= 0) return { label: 'Tudo certo', answered: total, total };
+  return { label: `${answered} de ${total} ${total === 1 ? 'respondida' : 'respondidas'}`, answered, total };
+}

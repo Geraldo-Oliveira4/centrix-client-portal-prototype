@@ -121,6 +121,16 @@ export function suggestFromParticularities(
     .filter((s) => !ignored.has(s.id));
 }
 
+/** O valor sugerido, como o cliente o lê: "08/01/2027", "seguro próprio", "Não". */
+export function suggestionValueLabel(suggestion: ParticularitySuggestion): string {
+  if (suggestion.field === 'data_limite_necessidade') {
+    const [y, m, d] = suggestion.value.split('-');
+    return `${d}/${m}/${y}`;
+  }
+  if (suggestion.field === 'insurance_required') return 'seguro próprio';
+  return 'Não';
+}
+
 /**
  * Como o recibo do passo ④ oferece a sugestão num campo vazio: "usar
  * 08/01/2027?", "usar “seguro próprio”?", "usar “Não”?". O texto curto é o
@@ -128,12 +138,28 @@ export function suggestFromParticularities(
  * repetiria o nome dele.
  */
 export function reviewOfferLabel(suggestion: ParticularitySuggestion): string {
-  if (suggestion.field === 'data_limite_necessidade') {
-    const [y, m, d] = suggestion.value.split('-');
-    return `usar ${d}/${m}/${y}?`;
+  const value = suggestionValueLabel(suggestion);
+  return suggestion.field === 'data_limite_necessidade' ? `usar ${value}?` : `usar “${value}”?`;
+}
+
+/**
+ * Uma decisão, um lugar (polish de 09/12/2026). Quando a sugestão é do MESMO
+ * campo de uma pergunta pendente do topo do ② ("A carga é perigosa?" e
+ * "Marcar carga perigosa: Não?"), ela é oferecida DENTRO da pergunta e sai do
+ * bloco "Encontramos no seu texto"; as duas juntas pediam a mesma resposta em
+ * dois lugares. Usar a sugestão responde a pergunta.
+ */
+export function splitSuggestionsByQuestion<T extends { field: string }>(
+  suggestions: readonly T[],
+  pendingFields: ReadonlySet<string>,
+): { inQuestion: Map<string, T>; inBlock: T[] } {
+  const inQuestion = new Map<string, T>();
+  const inBlock: T[] = [];
+  for (const suggestion of suggestions) {
+    if (pendingFields.has(suggestion.field)) inQuestion.set(suggestion.field, suggestion);
+    else inBlock.push(suggestion);
   }
-  if (suggestion.field === 'insurance_required') return 'usar “seguro próprio”?';
-  return 'usar “Não”?';
+  return { inQuestion, inBlock };
 }
 
 /**
