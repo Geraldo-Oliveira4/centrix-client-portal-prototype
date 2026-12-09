@@ -1,7 +1,13 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { reviewOfferLabel, suggestFromParticularities } from './particularities-suggestions.ts';
+import {
+  ignoreSuggestion,
+  ignoredFor,
+  reconcileIgnored,
+  reviewOfferLabel,
+  suggestFromParticularities,
+} from './particularities-suggestions.ts';
 
 test('data com "receber" vira data de chegada exigida', () => {
   const [s] = suggestFromParticularities('Precisamos receber a carga até 08/01/2027.');
@@ -95,4 +101,43 @@ test('o recibo do ④ oferece o valor de cada sugestão', () => {
     'usar “Não”?',
     'usar “seguro próprio”?',
   ]);
+});
+
+test('ignorada no ② não volta no ④; editar Particularidades zera a lista', () => {
+  const text = 'Precisamos receber até 08/01/2027. Temos seguro próprio.';
+  const offered = suggestFromParticularities(text);
+  const date = offered.find((s) => s.field === 'data_limite_necessidade')!;
+
+  // ②: o cliente ignora a data.
+  let state = ignoreSuggestion(null, text, date.id);
+
+  // ④: o recibo calcula com a mesma lista e não oferece a data, só o seguro.
+  const review = suggestFromParticularities(text, {}, ignoredFor(state, text));
+  assert.deepEqual(review.map((s) => s.field), ['insurance_required']);
+
+  // Espaço em volta não é edição.
+  assert.equal(reconcileIgnored(state, `  ${text}\n`), state);
+
+  // O cliente edita Particularidades: a lista zera e a data volta.
+  const edited = `${text} Entrega em Jundiaí.`;
+  state = reconcileIgnored(state, edited) as never;
+  assert.equal(state, null);
+  assert.deepEqual(
+    suggestFromParticularities(edited, {}, ignoredFor(state, edited)).map((s) => s.field),
+    ['data_limite_necessidade', 'insurance_required'],
+  );
+
+  // Zerada, não volta se ele desfizer a edição.
+  assert.deepEqual(
+    suggestFromParticularities(text, {}, ignoredFor(state, text)).map((s) => s.field),
+    ['data_limite_necessidade', 'insurance_required'],
+  );
+});
+
+test('ignorar sob texto novo recomeça a lista em vez de somar à antiga', () => {
+  const first = ignoreSuggestion(null, 'Não é perigosa.', 'carga_perigosa:NAO');
+  const next = ignoreSuggestion(first, 'Temos seguro próprio.', 'insurance_required:false');
+  assert.deepEqual(next, { text: 'Temos seguro próprio.', ids: ['insurance_required:false'] });
+  assert.deepEqual(ignoreSuggestion(next, 'Temos seguro próprio.', 'insurance_required:false'), next);
+  assert.equal(ignoredFor(next, 'Outro texto.').size, 0);
 });

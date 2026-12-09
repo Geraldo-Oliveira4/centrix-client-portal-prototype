@@ -1552,7 +1552,12 @@ carga → ③ Agentes e prazo → ④ Revisar e enviar. Com a flag desligada a t
 - **Sugestão no campo vazio do ④**: todo campo do recibo em "não informado" que
   tenha sugestão de Particularidades a oferece ("usar 08/01/2027?", "usar
   “seguro próprio”?"; rótulo em `reviewOfferLabel`). Aplicar remonta o
-  formulário a partir do snapshot, para ② e ④ não divergirem. "Editar" incrementa `openSignal`, que
+  formulário a partir do snapshot, para ② e ④ não divergirem. **O que o
+  cliente ignorou no ② não volta no ④**: a lista mora no fluxo (prop
+  `ignoredSuggestions` do `ManualForm`, opcional; sem ela o formulário guarda a
+  própria), presa ao texto de Particularidades em que foi ignorada
+  (`ignoreSuggestion` / `ignoredFor` / `reconcileIgnored`, testados). Editar
+  Particularidades recalcula as sugestões e zera a lista, sem voltar no desfazer. "Editar" incrementa `openSignal`, que
   abre o formulário completo antes do scroll até o campo.
 - **Leitura de documentos é simulada** (`quotation-document-read.ts`): nome de
   arquivo → campos fixos e fictícios, deixando pendências e três frases em

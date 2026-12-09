@@ -65,8 +65,10 @@ import {
   type StepState,
 } from '@/app/portal/_shared/demo/quotation-steps';
 import {
+  ignoredFor,
   reviewOfferLabel,
   suggestFromParticularities,
+  type IgnoredSuggestions,
   type ParticularitySuggestion,
 } from '@/app/portal/_shared/demo/particularities-suggestions';
 import {
@@ -208,6 +210,9 @@ export function SteppedQuotation({
   const [snapshot, setSnapshot] = useState<ManualFormDraft | null>(null);
   const [exporter, setExporter] = useState<Exporter | null>(null);
   const [deadline, setDeadline] = useState('');
+  // What the client ignored in ②, so ④ does not offer it again. Tied to the
+  // Particularidades text it was ignored under; editing that text clears it.
+  const [ignored, setIgnored] = useState<IgnoredSuggestions | null>(null);
   const [agentSel, setAgentSel] = useState<{ key: string | null; ids: ReadonlySet<string> } | null>(null);
   const [chosenAgents, setChosenAgents] = useState<PortalAgent[]>([]);
   const [submitting, setSubmitting] = useState(false);
@@ -405,11 +410,15 @@ export function SteppedQuotation({
   // informado" seco. Aplicar remonta o formulário a partir do snapshot, para o
   // ② e o ④ não divergirem.
   const reviewSuggestions = finalDraft
-    ? suggestFromParticularities(finalDraft.values.observations, {
-        data_limite_necessidade: finalDraft.values.data_limite_necessidade,
-        carga_perigosa: finalDraft.values.carga_perigosa,
-        insurance_required: finalDraft.values.insurance_required,
-      })
+    ? suggestFromParticularities(
+        finalDraft.values.observations,
+        {
+          data_limite_necessidade: finalDraft.values.data_limite_necessidade,
+          carga_perigosa: finalDraft.values.carga_perigosa,
+          insurance_required: finalDraft.values.insurance_required,
+        },
+        ignoredFor(ignored, finalDraft.values.observations),
+      )
     : [];
   const applyReviewSuggestion = (suggestion: ParticularitySuggestion) => {
     if (!snapshot) return;
@@ -515,6 +524,7 @@ export function SteppedQuotation({
               }}
               hideDesiredDeadline
               documentValues={read?.values}
+              ignoredSuggestions={{ value: ignored, onChange: setIgnored }}
               observationSuggestions={(text, current, ignored) =>
                 suggestFromParticularities(
                   text,
