@@ -8,9 +8,10 @@
 // são texto, não botão desabilitado — um botão que nunca funciona é um alvo
 // de Tab que não leva a lugar nenhum.
 //
-// Celular: os quatro círculos cabem sempre; o rótulo dos passos que não são o
-// atual vira só leitor de tela, e o do atual aparece embaixo. Assim a barra
-// nunca rola na horizontal.
+// Uma linha contínua liga os círculos; o passo atual é o círculo cheio. Rótulos
+// em 14px. Celular: os quatro círculos cabem sempre; o rótulo dos passos que
+// não são o atual vira só leitor de tela, e o do atual aparece embaixo. Assim a
+// barra nunca rola na horizontal.
 
 import { Check } from 'lucide-react';
 
@@ -38,12 +39,9 @@ export function StepBar({
   return (
     <nav
       aria-label="Etapas da solicitação"
-      className={cn(
-        'z-20 -mx-1 border-b border-border bg-portal-canvas px-1 py-2',
-        sticky && 'sticky top-0',
-      )}
+      className={cn('z-20 bg-portal-canvas py-3', sticky && 'sticky top-0')}
     >
-      <ol className="grid grid-cols-4 gap-2">
+      <ol className="flex items-start">
         {QUOTATION_STEPS.map((step, index) => {
           const current = step === state.current;
           const done = isStepDone(state, step);
@@ -54,20 +52,20 @@ export function StepBar({
               <span
                 aria-hidden="true"
                 className={cn(
-                  'flex h-8 w-8 shrink-0 items-center justify-center rounded-full border-2 text-sm font-semibold',
+                  'relative z-10 flex h-9 w-9 shrink-0 items-center justify-center rounded-full border-2 text-sm font-semibold',
                   current
-                    ? 'border-brand-indigo bg-brand-indigo-100 text-brand-indigo'
+                    ? 'border-brand-indigo bg-brand-indigo text-background ring-4 ring-brand-indigo/15'
                     : done
-                      ? 'border-portal-success bg-portal-success/10 text-portal-success'
-                      : 'border-border text-portal-neutral',
+                      ? 'border-portal-success bg-card text-portal-success-ink'
+                      : 'border-border bg-card text-portal-neutral',
                 )}
               >
                 {done && !current ? <Check className="h-4 w-4" /> : index + 1}
               </span>
               <span
                 className={cn(
-                  'portal-small min-w-0 text-left leading-tight',
-                  current ? 'font-medium text-foreground' : 'text-portal-neutral',
+                  'text-sm leading-tight',
+                  current ? 'font-semibold text-foreground' : 'text-foreground/75',
                   'sr-only sm:not-sr-only',
                 )}
               >
@@ -80,18 +78,19 @@ export function StepBar({
             <li
               key={step}
               className={cn(
-                'relative flex min-w-0',
-                // The connector to the previous step.
+                'relative flex min-w-0 flex-1 justify-center',
+                // One continuous line: each step draws the half that joins it to
+                // the previous one, from center to center, behind the circles.
                 index > 0 &&
-                  'before:absolute before:-left-2 before:top-4 before:h-0.5 before:w-2 before:bg-border',
-                index <= currentIndex && index > 0 && 'before:bg-brand-indigo/40',
+                  "before:absolute before:right-1/2 before:top-[1.125rem] before:h-0.5 before:w-full before:content-['']",
+                index > 0 && (index <= currentIndex || state.reviewReached ? 'before:bg-brand-indigo/50' : 'before:bg-border'),
               )}
             >
               {clickable ? (
                 <button
                   type="button"
                   onClick={() => onNavigate(step)}
-                  className="flex min-h-11 min-w-0 flex-1 flex-col items-start gap-1 rounded-md px-1 py-1 hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:flex-row sm:items-center sm:gap-2"
+                  className="relative flex min-h-11 min-w-0 flex-col items-center gap-1.5 rounded-md px-1 text-center hover:[&>span:last-child]:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   aria-label={`Voltar para ${index + 1}. ${label}`}
                 >
                   {content}
@@ -99,7 +98,7 @@ export function StepBar({
               ) : (
                 <span
                   aria-current={current ? 'step' : undefined}
-                  className="flex min-h-11 min-w-0 flex-1 flex-col items-start gap-1 px-1 py-1 sm:flex-row sm:items-center sm:gap-2"
+                  className="relative flex min-h-11 min-w-0 flex-col items-center gap-1.5 px-1 text-center"
                 >
                   {content}
                 </span>
@@ -108,7 +107,7 @@ export function StepBar({
           );
         })}
       </ol>
-      <p className="portal-small mt-1 font-medium text-foreground sm:hidden" aria-hidden="true">
+      <p className="mt-1 text-center text-sm font-semibold text-foreground sm:hidden" aria-hidden="true">
         {currentIndex + 1}. {QUOTATION_STEP_LABELS[state.current]}
       </p>
     </nav>

@@ -612,6 +612,30 @@
   line-height: 1.5;
 }
 
+/* ---------------------------------------------------------------------------
+ * Nova Cotação em passos (09/12/2026)
+ *
+ * `.quote-flow` envolve só o fluxo em passos do portal. Texto de apoio ali tem
+ * no mínimo 13px: o resto do portal continua com o .portal-small de 12px, e
+ * trocar o token global mexeria em todas as telas de uma vez.
+ *
+ * `.pending-borders`: no passo 2 a pendência aparece UMA vez, como pergunta no
+ * topo. No formulário completo o campo pendente ganha só a borda âmbar; o
+ * `FieldBlockHint` deixa um marcador `[data-pending-mark]` (só leitor de tela)
+ * como filho direto do item do campo.
+ * ------------------------------------------------------------------------- */
+.quote-flow .portal-small,
+.quote-flow .text-xs {
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.pending-borders [id^='campo-']:has(> [data-pending-mark])
+  :is(input:not([type='checkbox']), textarea, button[role='combobox'], [role='radiogroup']) {
+  border-color: hsl(var(--portal-warning));
+  box-shadow: 0 0 0 1px hsl(var(--portal-warning));
+}
+
 /* Primary surface: the content the screen exists for. */
 .portal-card {
   border-radius: 0.75rem;

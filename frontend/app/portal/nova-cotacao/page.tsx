@@ -343,16 +343,48 @@ function PortalNovaCotacaoContent() {
     );
   }
 
+  // FECHAMENTO DIRETO (Orsi, 29/09/2026). Atalho SECUNDARIO: e navegacao,
+  // nao a acao da tela, entao fica em indigo e nao em laranja. Desde o refino
+  // de 09/12/2026 ele aparece so no passo 1 (`directClose`): repetido nos
+  // quatro passos, empurrava o conteudo de cada um para o meio da tela.
+  const directClose = v2 ? (
+    <Link
+      href="/portal/nova-cotacao/fechamento-direto"
+      className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-card px-4 py-3 transition-colors hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+    >
+      <span className="flex min-w-0 items-start gap-2.5">
+        <Handshake className="mt-0.5 h-6 w-6 shrink-0 text-brand-indigo" />
+        <span className="min-w-0">
+          <span className="portal-body block font-medium text-foreground">
+            Já embarca sempre com o mesmo agente nesta rota?
+          </span>
+          <span className="block text-[13px] text-foreground/75">
+            {autoFill
+              ? 'Feche direto com o agente preferido da rota, sem cotar. A Freitas revisa antes de instruir o agente.'
+              : 'Registre o pedido direto com o seu agente, informando rota e agente, sem cotar.'}
+          </span>
+        </span>
+      </span>
+      <span className="portal-small inline-flex shrink-0 items-center gap-1 font-medium text-brand-indigo">
+        Fechar direto com agente preferido{' '}
+        <ArrowRight className="h-4 w-4" />
+      </span>
+    </Link>
+  ) : null;
+
   return (
-    <div className="space-y-8">
-      <PagePortalHeader
-        title="Nova Cotação"
-        subtitle={
-          v2
-            ? 'Em quatro passos: documentos, dados da carga, agentes e prazo, revisão. A Freitas revisa antes de acionar os agentes.'
-            : 'Envie os documentos da sua carga ou preencha os dados manualmente.'
-        }
-      />
+    // V2: uma coluna de ~760px, centralizada, e a classe `quote-flow` (texto
+    // de apoio com no minimo 13px, ver globals.css). Sem a V2 nada muda.
+    <div className={v2 ? 'quote-flow mx-auto w-full max-w-[760px] space-y-6' : 'space-y-8'}>
+      {v2 ? (
+        // A barra de passos ja diz quais sao os passos: sem subtitulo.
+        <h1 className="portal-h2 text-[22px]">Nova Cotação</h1>
+      ) : (
+        <PagePortalHeader
+          title="Nova Cotação"
+          subtitle="Envie os documentos da sua carga ou preencha os dados manualmente."
+        />
+      )}
 
       {/* De onde veio o pré-preenchimento. Sem esta linha, campos já
           preenchidos numa tela de criação leem como resíduo de um rascunho
@@ -397,38 +429,8 @@ function PortalNovaCotacaoContent() {
         </div>
       )}
 
-      {/* FECHAMENTO DIRETO (Orsi, 29/09/2026). Atalho SECUNDARIO: e navegacao,
-          nao a acao da tela, entao fica em indigo e nao em laranja — o CTA da
-          pagina continua sendo "Enviar para a Freitas". */}
-      {v2 && (
-        <Link
-          href="/portal/nova-cotacao/fechamento-direto"
-          className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-card px-4 py-3 transition-colors hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-        >
-          <span className="flex min-w-0 items-start gap-2.5">
-            <Handshake className="mt-0.5 h-6 w-6 shrink-0 text-brand-indigo" />
-            <span className="min-w-0">
-              <span className="portal-body block font-medium text-foreground">
-                Já embarca sempre com o mesmo agente nesta rota?
-              </span>
-              <span className="portal-small block text-portal-neutral">
-                {autoFill
-                  ? 'Feche direto com o agente preferido da rota, sem cotar. A Freitas revisa antes de instruir o agente.'
-                  : 'Registre o pedido direto com o seu agente, informando rota e agente, sem cotar.'}
-              </span>
-            </span>
-          </span>
-          <span className="portal-small inline-flex shrink-0 items-center gap-1 font-medium text-brand-indigo">
-            Fechar direto com agente preferido{' '}
-            <ArrowRight className="h-4 w-4" />
-          </span>
-        </Link>
-      )}
-
-      {/* Com o V2 a tela ganha uma coluna lateral fixa: as quatro etapas do
-          RQ-3. Sem ele, o formulario ocupa a largura inteira como sempre
-          ocupou — o `grid` so existe quando ha um segundo elemento para
-          colocar ao lado. */}
+      {/* Com o V2, o fluxo em quatro passos; o painel "O que acontece depois
+          de enviar" (RQ-3) fica no passo 4, junto do botao de envio. */}
       {v2 ? (
         <SteppedQuotation
           autoFill={autoFill}
@@ -437,6 +439,7 @@ function PortalNovaCotacaoContent() {
           onSent={sendToFreitas}
           onValuesChange={setFormValues}
           historyNotice={historyNotice}
+          directClose={directClose}
         />
       ) : (
       <Tabs defaultValue="manual" className="min-w-0">

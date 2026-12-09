@@ -1516,9 +1516,33 @@ carga → ③ Agentes e prazo → ④ Revisar e enviar. Com a flag desligada a t
   dois chamadores. Não monte payload de cotação em outro lugar.
 - **Props novas do `ManualForm`, todas opcionais** (o analista não passa
   nenhuma): `hideDesiredDeadline` (o prazo vai para o ③), `documentValues`
-  (marca "lido do documento" enquanto o valor for o lido), `observationSuggestions`
-  (rótulo vira "Particularidades" e aparecem "Usar"/"Ignorar") e `blockedCopy`
-  ("Faltam N itens para seguir", "Complete os N itens acima para continuar").
+  (ícone "lido do documento" ao lado do rótulo, com o texto no hover, enquanto
+  o valor for o lido), `observationSuggestions` (rótulo vira "Particularidades",
+  com "Usar"/"Ignorar" e "Usar todas" quando há mais de uma), `blockedCopy` e
+  `questionsFirst` (abaixo).
+- **Refino de 09/12/2026 — cada passo mostra uma coisa só.** Coluna única de
+  ~760px (`quote-flow` em `page.tsx`, que também sobe o texto de apoio para
+  13px — ver `globals.css`); título sem subtítulo; "fechar direto" só no ①
+  (`directClose`); "O que acontece depois de enviar" só no ④, embaixo do botão.
+- **O ② começa pelo que falta** (`questionsFirst` + `pending-questions.tsx`):
+  os hardblocks viram perguntas de um clique no topo (Sim/Não segmentado, porto
+  com busca, PO em texto); respondida, a pergunta sai com animação curta. A de
+  texto fica enquanto tem foco (`visibleQuestions`, testado) — senão sumiria na
+  primeira letra. O formulário completo fica em "Conferir o que a IA leu (N
+  campos)", fechado com leitura e aberto sem ela; ali a pendência é SÓ a borda
+  âmbar (`.pending-borders`), sem texto embaixo do campo nem caixa de chips. O
+  rodapé "Faltam N / Continuar" é `fixed` e não `sticky`: o `<main>` do portal
+  é `overflow-auto`, mas quem rola é a janela, e `sticky` nunca prende ali. Ele
+  se registra em `useBottomActionBar` para a Ajuda subir.
+- **Sim/Não em botões segmentados** (`segmented-choice.tsx`) só com
+  `clientFacing`: o analista continua com o select. Linhas de dois campos viram
+  uma coluna no celular (`pairGrid`), pela mesma razão do Incoterm cortado.
+- **③ e ④**: agentes e prazo num card, prazo como frase (`deadlinePhrase`) com
+  "alterar"; o ④ é um recibo com a linha `quotationSummaryLine` no topo e
+  seções com "Editar". Seguro em branco com "seguro próprio" em Particularidades
+  oferece a sugestão ali mesmo; aplicar remonta o formulário a partir do
+  snapshot, para ② e ④ não divergirem. "Editar" incrementa `openSignal`, que
+  abre o formulário completo antes do scroll até o campo.
 - **Leitura de documentos é simulada** (`quotation-document-read.ts`): nome de
   arquivo → campos fixos e fictícios, deixando pendências e três frases em
   Particularidades de propósito.

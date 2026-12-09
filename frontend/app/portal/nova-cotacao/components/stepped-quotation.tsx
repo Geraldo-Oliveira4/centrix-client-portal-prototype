@@ -18,13 +18,18 @@
 // As regras de navegação moram em `quotation-steps.ts` (puro e testado). A
 // lista de obrigatórios é a de `quotation-hardblocks.ts`, sem cópia.
 //
+// Refino de 09/12/2026: cada passo mostra uma coisa só. O "fechar direto"
+// aparece só no ①, o "O que acontece depois de enviar" só no ④ (dentro do
+// recibo), e o ② começa pelas perguntas pendentes (`questionsFirst` do
+// formulário), com o resto recolhido em "Conferir o que a IA leu".
+//
 // O formulário fica MONTADO (escondido) nos passos ③ e ④: equipamentos,
 // volumes, cargas extras e anexos são estado interno dele, e desmontá-lo para
 // voltar no "Editar" exigiria reconstruir tudo isso de um snapshot.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'react-toastify';
-import { ArrowRight, FileText, History, Loader2, ScanText } from 'lucide-react';
+import { ArrowRight, FileCheck2, FileText, History, Loader2 } from 'lucide-react';
 
 import { Button, Progress } from '@/components/ui';
 import {
@@ -38,7 +43,6 @@ import { FIELD_BLOCKS_SUMMARY_ID, fieldAnchor } from '@/app/cotacao/nova-cotacao
 import { UploadZone } from '@/app/cotacao/nova-cotacao/components/upload-zone';
 import { PortalExporterSelect } from '@/app/portal/components/portal-exporter-select';
 import { QUOTATION_HELP } from '@/app/portal/_shared/quotation-help';
-import { WhatHappensNextPanel } from '@/app/portal/_shared/demo/what-happens-next';
 import { evaluateHardblocks } from '@/app/portal/_shared/demo/quotation-hardblocks';
 import {
   combinedProductLabel,
@@ -174,6 +178,7 @@ export function SteppedQuotation({
   onSent,
   onValuesChange,
   historyNotice,
+  directClose,
 }: {
   /** Operação Freitas: há leitura de documentos. SaaS puro: não há. */
   autoFill: boolean;
@@ -182,8 +187,10 @@ export function SteppedQuotation({
   /** Depois de criada pela API: entra na fila de revisão da Freitas. */
   onSent: (quotation: Quotation, snapshot: FormSnapshot) => void;
   onValuesChange: (values: Partial<ManualFormValues>) => void;
-  /** "Você já embarcou esta carga", no topo do passo ②. */
+  /** "Você já embarcou esta carga", no passo ②, depois das perguntas. */
   historyNotice?: React.ReactNode;
+  /** "Já embarca sempre com o mesmo agente?": só no passo ①. */
+  directClose?: React.ReactNode;
 }) {
   const [steps, setSteps] = useState<StepState>(INITIAL_STEP_STATE);
   const [uploadFiles, setUploadFiles] = useState<File[]>([]);
@@ -201,10 +208,13 @@ export function SteppedQuotation({
   const [chosenAgents, setChosenAgents] = useState<PortalAgent[]>([]);
   const [submitting, setSubmitting] = useState(false);
   const [bounced, setBounced] = useState(false);
+  // Bumped by "Editar" (④): unfolds the full form of ② before the scroll.
+  const [openSignal, setOpenSignal] = useState(0);
   const savedDraft = useDemoValue(DRAFT_KEY, parseSavedDraft);
   const offline = useOfflineStatus().status === 'offline';
 
   const headingRef = useRef<HTMLHeadingElement>(null);
+  const topRef = useRef<HTMLDivElement>(null);
   // Where to land after the next step change: a field (Editar), the summary
   // (envio devolvido) or the step heading (everything else).
   const landing = useRef<{ kind: 'heading' } | { kind: 'field'; field: string } | { kind: 'summary' }>({ kind: 'heading' });
@@ -241,7 +251,7 @@ export function SteppedQuotation({
           ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
         headingRef.current?.focus({ preventScroll: true });
       } else {
-        headingRef.current?.scrollIntoView({ block: 'start' });
+        topRef.current?.scrollIntoView({ block: 'start' });
         headingRef.current?.focus({ preventScroll: true });
       }
     });
@@ -345,6 +355,7 @@ export function SteppedQuotation({
   }, [uploadFiles, attachmentFiles]);
 
   const edit = (block: ReviewBlock) => {
+    if (block !== 'agentes') setOpenSignal((n) => n + 1);
     landing.current =
       block === 'agentes' ? { kind: 'heading' } : { kind: 'field', field: EDIT_ANCHOR[block] };
     goTo(editBlock(steps, block));
@@ -385,25 +396,46 @@ export function SteppedQuotation({
 
   const stepNumber = QUOTATION_STEPS.indexOf(steps.current) + 1;
 
+  // Seguro em branco com "seguro próprio" em Particularidades: o recibo
+  // oferece a sugestão em vez de um "não informado" seco. Aplicar remonta o
+  // formulário a partir do snapshot, para o ② e o ④ não divergirem.
+  const insuranceSuggestion = finalDraft
+    ? suggestFromParticularities(finalDraft.values.observations, {
+        insurance_required: finalDraft.values.insurance_required,
+      }).find((suggestion) => suggestion.field === 'insurance_required')
+    : undefined;
+  const applyInsurance = () => {
+    if (!snapshot || !insuranceSuggestion) return;
+    const next: ManualFormDraft = {
+      ...snapshot,
+      values: {
+        ...snapshot.values,
+        insurance_required: insuranceSuggestion.value as ManualFormValues['insurance_required'],
+      },
+    };
+    setSnapshot(next);
+    setFormInitial(next);
+    setFormKey((k) => k + 1);
+    persistDraft(next);
+  };
+
   return (
-    <div className="space-y-6">
+    <div ref={topRef} className="scroll-mt-4 space-y-8">
       <StepBar
         state={steps}
         sticky={!offline}
         onNavigate={(step: QuotationStep) => goTo(navigateTo(steps, step))}
       />
 
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
-        <div className="min-w-0 space-y-4">
-          <h2
-            ref={headingRef}
-            tabIndex={-1}
-            className="portal-h2 scroll-mt-24 focus-visible:outline-none"
-          >
-            {stepNumber}. {QUOTATION_STEP_LABELS[steps.current]}
-          </h2>
+      <div className="min-w-0 space-y-6">
+        {/* The step bar already shows the step name; the heading stays for
+            screen readers and as the focus target after each step change. */}
+        <h2 ref={headingRef} tabIndex={-1} className="sr-only">
+          Passo {stepNumber} de {QUOTATION_STEPS.length}: {QUOTATION_STEP_LABELS[steps.current]}
+        </h2>
 
-          {steps.current === 'documentos' && (
+        {steps.current === 'documentos' && (
+          <>
             <DocumentsStep
               autoFill={autoFill}
               files={uploadFiles}
@@ -417,98 +449,102 @@ export function SteppedQuotation({
               onResume={resumeDraft}
               onDiscard={() => setDemoValue(DRAFT_KEY, null)}
             />
-          )}
+            {directClose}
+          </>
+        )}
 
-          {formMounted && (
-            <div hidden={steps.current !== 'dados'} className="space-y-4">
-              {bounced && (
-                <p role="alert" className="portal-body rounded-lg border border-portal-warning/40 bg-portal-warning/10 px-4 py-3 text-foreground">
-                  Antes de enviar, complete os itens abaixo. Depois de continuar,
-                  você volta para a revisão.
-                </p>
-              )}
-              {read && read.fields.length > 0 && (
-                <p className="portal-small flex flex-wrap items-center gap-1 text-portal-neutral">
-                  <ScanText className="h-4 w-4 shrink-0" />
-                  Campos marcados com “lido do documento” vieram de{' '}
-                  {read.sources.join(', ')}. Só confira.
-                </p>
-              )}
-              {historyNotice}
-              <ManualForm
-                key={formKey}
-                clientId={null}
-                onQuotationCreated={() => undefined}
-                disabled={submitting}
-                attachmentFiles={attachmentFiles}
-                onAttachmentFilesChange={setAttachmentFiles}
-                createFn={createFn}
-                initialValues={initialValues}
-                exporterId={exporter?.id ?? null}
-                draft={{ initial: formInitial, onSave: saveDraft, onReview: continueFromData }}
-                submitLabel="Continuar"
-                hardblocks={hardblocks}
-                blockedCopy={{
-                  purpose: 'para seguir',
-                  hint: 'Clique num item para ir ao campo; o motivo está embaixo de cada um.',
-                  ready: 'Tudo certo: os itens obrigatórios estão preenchidos.',
-                  note: (count) =>
-                    count === 1
-                      ? 'Complete o item acima para continuar'
-                      : `Complete os ${count} itens acima para continuar`,
-                }}
-                hideDesiredDeadline
-                documentValues={read?.values}
-                observationSuggestions={(text, current, ignored) =>
-                  suggestFromParticularities(
-                    text,
-                    {
-                      data_limite_necessidade: current.data_limite_necessidade,
-                      carga_perigosa: current.carga_perigosa,
-                      insurance_required: current.insurance_required,
-                    },
-                    ignored,
-                  )
-                }
-                clientFacing
-                onValuesChange={onValuesChange}
-                helpTips={QUOTATION_HELP}
-                multiCargo
-                exporterSection={
-                  <PortalExporterSelect
-                    value={exporter?.id ?? null}
-                    onChange={setExporter}
-                    disabled={submitting}
-                  />
-                }
-              />
-            </div>
-          )}
-
-          {steps.current === 'agentes' && (
-            <AgentsStep
-              route={route}
-              selected={selected}
-              onSelectedChange={(ids) => setAgentSel({ key, ids })}
-              deadline={deadline}
-              onDeadlineChange={setDeadline}
-              onContinue={continueFromAgents}
+        {formMounted && (
+          <div hidden={steps.current !== 'dados'} className="space-y-4">
+            {bounced && (
+              <p role="alert" className="portal-body rounded-lg border border-portal-warning/40 bg-portal-warning/10 px-4 py-3 text-foreground">
+                Antes de enviar, responda o que falta abaixo. Depois de continuar,
+                você volta para a revisão.
+              </p>
+            )}
+            <ManualForm
+              key={formKey}
+              clientId={null}
+              onQuotationCreated={() => undefined}
+              disabled={submitting}
+              attachmentFiles={attachmentFiles}
+              onAttachmentFilesChange={setAttachmentFiles}
+              createFn={createFn}
+              initialValues={initialValues}
+              exporterId={exporter?.id ?? null}
+              draft={{ initial: formInitial, onSave: saveDraft, onReview: continueFromData }}
+              submitLabel="Continuar"
+              hardblocks={hardblocks}
+              blockedCopy={{
+                purpose: 'para seguir',
+                hint: '',
+                ready: 'Tudo certo: nada falta para seguir.',
+                note: (count) => (count === 1 ? 'Falta 1' : `Faltam ${count}`),
+              }}
+              questionsFirst={{
+                title: 'Falta responder',
+                readCount: read && read.fields.length > 0 ? read.fields.length : null,
+                openSignal,
+                notice: historyNotice,
+                sourceLine:
+                  read && read.sources.length > 0 ? (
+                    <p className="flex flex-wrap items-center gap-1.5 text-sm text-foreground/75">
+                      <FileCheck2 aria-hidden="true" className="h-4 w-4 shrink-0 text-portal-neutral" />
+                      Lido de {read.sources.join(', ')}
+                    </p>
+                  ) : undefined,
+              }}
+              hideDesiredDeadline
+              documentValues={read?.values}
+              observationSuggestions={(text, current, ignored) =>
+                suggestFromParticularities(
+                  text,
+                  {
+                    data_limite_necessidade: current.data_limite_necessidade,
+                    carga_perigosa: current.carga_perigosa,
+                    insurance_required: current.insurance_required,
+                  },
+                  ignored,
+                )
+              }
+              clientFacing
+              onValuesChange={onValuesChange}
+              helpTips={QUOTATION_HELP}
+              multiCargo
+              exporterSection={
+                <PortalExporterSelect
+                  value={exporter?.id ?? null}
+                  onChange={setExporter}
+                  disabled={submitting}
+                />
+              }
             />
-          )}
+          </div>
+        )}
 
-          {steps.current === 'revisar' && reviewSnapshot && (
-            <ReviewStep
-              snapshot={reviewSnapshot}
-              agentNames={chosenAgents.map((agent) => agent.name)}
-              documents={documents.map((file) => file.name)}
-              submitting={submitting}
-              onEdit={edit}
-              onSubmit={submit}
-            />
-          )}
-        </div>
+        {steps.current === 'agentes' && (
+          <AgentsStep
+            route={route}
+            selected={selected}
+            onSelectedChange={(ids) => setAgentSel({ key, ids })}
+            deadline={deadline}
+            onDeadlineChange={setDeadline}
+            onContinue={continueFromAgents}
+          />
+        )}
 
-        <WhatHappensNextPanel clientPicksAgents />
+        {steps.current === 'revisar' && reviewSnapshot && (
+          <ReviewStep
+            snapshot={reviewSnapshot}
+            agentNames={chosenAgents.map((agent) => agent.name)}
+            documents={documents.map((file) => file.name)}
+            submitting={submitting}
+            onEdit={edit}
+            onSubmit={submit}
+            insuranceSuggestion={
+              insuranceSuggestion ? { label: 'seguro próprio', apply: applyInsurance } : null
+            }
+          />
+        )}
       </div>
     </div>
   );
@@ -572,7 +608,7 @@ function DocumentsStep({
         <div className="flex flex-col items-start gap-2 rounded-lg border border-dashed border-border p-6">
           <FileText className="h-6 w-6 text-portal-neutral" />
           <h3 className="portal-h3">Sem leitura automática de documentos</h3>
-          <p className="portal-body max-w-2xl text-portal-neutral">
+          <p className="portal-body max-w-2xl text-foreground/75">
             Na sua conta ninguém lê os documentos para montar a cotação: não há
             operação da Freitas nem integração por trás. Preencha os dados no
             próximo passo e anexe os arquivos em “Documentos de apoio”.
@@ -585,7 +621,7 @@ function DocumentsStep({
         <>
           <div className="space-y-1">
             <h3 className="portal-h3">Documentos que preenchem a cotação</h3>
-            <p className="portal-small text-portal-neutral">
+            <p className="text-sm text-foreground/75">
               PO ou pedido, Invoice, Packing List ou o próprio e-mail do
               exportador. A IA lê esses documentos e preenche o próximo passo;
               você só confere. BL e certificado de origem são documentos de

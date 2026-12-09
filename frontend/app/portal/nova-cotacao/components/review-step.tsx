@@ -2,7 +2,11 @@
 
 // Passo ④ da Nova Cotação: revisar e enviar (o checkout).
 //
-// SÓ LEITURA, em blocos, cada um com "Editar" que volta ao passo certo
+// UM RECIBO, uma coluna (refino de 09/12/2026): no topo, a linha que resume a
+// cotação (`quotationSummaryLine`); embaixo, seções curtas com "Editar" à
+// direita. Era uma grade de cinco cards de alturas diferentes.
+//
+// SÓ LEITURA, em seções, cada uma com "Editar" que volta ao passo certo
 // (`REVIEW_BLOCK_STEP`, testado). Os rótulos e a formatação dos valores são
 // os do snapshot (`quotation-form-snapshot.ts`) — o mesmo vocabulário que a
 // revisão da Freitas e o histórico de edições usam.
@@ -13,6 +17,9 @@
 // desenha erro de dado.
 
 import { Loader2, Pencil, Send } from 'lucide-react';
+
+import { WhatHappensNextPanel } from '@/app/portal/_shared/demo/what-happens-next';
+import { deadlinePhrase, quotationSummaryLine } from '@/app/portal/_shared/demo/quotation-checkout';
 
 import { Button } from '@/components/ui';
 import {
@@ -35,22 +42,16 @@ const CLIENT_LABELS: Partial<Record<SnapshotField, string>> = {
 };
 
 const BLOCK_FIELDS: Record<Exclude<ReviewBlock, 'agentes'>, SnapshotField[]> = {
+  // Modal, tipo, portos e Incoterm já estão na linha do topo do recibo.
   rota: [
     'client_reference',
     'supplier',
     'tipo_cotacao',
     'service_type',
-    'modal',
-    'tipo_embarque',
-    'incoterm',
     'price_or_performance',
     'origin',
     'agente_define_local_coleta',
-    'porto_embarque',
-    'aeroporto_embarque',
-    'porto_destino',
     'agente_define_porto_destino',
-    'aeroporto_destino',
     'agente_define_aeroporto_destino',
     'endereco_entrega_final',
   ],
@@ -78,8 +79,6 @@ const SHOW_ALWAYS = new Set<SnapshotField>([
   'client_reference',
   'tipo_cotacao',
   'service_type',
-  'modal',
-  'incoterm',
   'price_or_performance',
   'product',
   'carga_perigosa',
@@ -91,7 +90,7 @@ const SHOW_ALWAYS = new Set<SnapshotField>([
 ]);
 
 const BLOCK_TITLES: Record<ReviewBlock, string> = {
-  rota: 'Rota',
+  rota: 'Rota e referência',
   carga: 'Carga',
   datas: 'Datas',
   seguro: 'Seguro e particularidades',
@@ -117,6 +116,8 @@ function display(field: SnapshotField, value: FormSnapshot[string] | undefined):
   return formatSnapshotValue(field, value);
 }
 
+type Row = { term: string; value: string; multiline: boolean; empty: boolean; action?: React.ReactNode };
+
 export function ReviewStep({
   snapshot,
   agentNames,
@@ -124,6 +125,7 @@ export function ReviewStep({
   submitting,
   onEdit,
   onSubmit,
+  insuranceSuggestion,
 }: {
   snapshot: FormSnapshot;
   agentNames: string[];
@@ -131,19 +133,43 @@ export function ReviewStep({
   submitting: boolean;
   onEdit: (block: ReviewBlock) => void;
   onSubmit: () => void;
+  /**
+   * Insurance left blank while Particularidades says "seguro próprio": the
+   * row offers the suggestion instead of a bare "não informado".
+   */
+  insuranceSuggestion?: { label: string; apply: () => void } | null;
 }) {
-  const rows = (block: Exclude<ReviewBlock, 'agentes'>) =>
+  const rows = (block: Exclude<ReviewBlock, 'agentes'>): Row[] =>
     BLOCK_FIELDS[block]
       .filter((field) => SHOW_ALWAYS.has(field) || filled(snapshot[field]))
       // The currency has a default (BRL): alone, without a value, it says nothing.
       .filter((field) => field !== 'declared_value_currency' || filled(snapshot.declared_value))
-      .map((field) => ({
-        term: CLIENT_LABELS[field] ?? SNAPSHOT_FIELD_LABELS[field],
-        value: display(field, snapshot[field]),
-        multiline: field === 'observations',
-      }));
+      .map((field) => {
+        const value = display(field, snapshot[field]);
+        // "Não" is an answer; only what reads "não informado" goes grey.
+        const empty = value === 'não informado';
+        const offer = field === 'insurance_required' && empty && insuranceSuggestion;
+        return {
+          term: CLIENT_LABELS[field] ?? SNAPSHOT_FIELD_LABELS[field],
+          value,
+          multiline: field === 'observations',
+          empty,
+          action: offer ? (
+            <>
+              {' · '}
+              <button
+                type="button"
+                onClick={insuranceSuggestion.apply}
+                className="font-medium text-brand-indigo underline underline-offset-4"
+              >
+                usar “{insuranceSuggestion.label}”?
+              </button>
+            </>
+          ) : undefined,
+        };
+      });
 
-  const agentRows = [
+  const agentRows: Row[] = [
     {
       term: 'Agentes',
       value:
@@ -151,11 +177,15 @@ export function ReviewStep({
           ? agentNames.join(' · ')
           : 'A Freitas escolhe os agentes desta rota',
       multiline: false,
+      empty: false,
     },
     {
       term: CLIENT_LABELS.desired_deadline!,
-      value: formatSnapshotValue('desired_deadline', snapshot.desired_deadline),
+      value:
+        deadlinePhrase(snapshot.desired_deadline as string | undefined) ??
+        formatSnapshotValue('desired_deadline', snapshot.desired_deadline),
       multiline: false,
+      empty: !filled(snapshot.desired_deadline),
     },
   ];
 
@@ -165,26 +195,37 @@ export function ReviewStep({
       term: 'Documentos anexados',
       value: documents.join(' · '),
       multiline: false,
+      empty: false,
     });
   }
 
+  const summary = quotationSummaryLine(snapshot);
+
   return (
-    <div className="space-y-6">
-      <p className="portal-body text-foreground/80">
-        Confira os dados antes de enviar. Para mudar algo, use “Editar” no bloco:
-        depois de continuar, você volta para esta revisão.
-      </p>
+    <div className="space-y-8">
+      <article className="portal-card" aria-labelledby="recibo-titulo">
+        <header className="flex items-start justify-between gap-3 px-6 pb-4 pt-6">
+          <div className="min-w-0 space-y-1">
+            <p className="text-[13px] font-medium uppercase tracking-wide text-foreground/70">
+              Sua solicitação
+            </p>
+            <h3 id="recibo-titulo" className="text-lg font-semibold leading-snug text-foreground">
+              {summary || 'Rota e modal a definir'}
+            </h3>
+          </div>
+          <EditButton title={BLOCK_TITLES.rota} onClick={() => onEdit('rota')} />
+        </header>
+        <div className="px-6 pb-2">
+          <Rows rows={rows('rota')} />
+        </div>
+        <ReceiptSection block="carga" rows={rows('carga')} onEdit={onEdit} />
+        <ReceiptSection block="datas" rows={rows('datas')} onEdit={onEdit} />
+        <ReceiptSection block="seguro" rows={seguroRows} onEdit={onEdit} />
+        <ReceiptSection block="agentes" rows={agentRows} onEdit={onEdit} />
+      </article>
 
-      <div className="grid gap-4 xl:grid-cols-2">
-        <ReviewCard block="rota" rows={rows('rota')} onEdit={onEdit} />
-        <ReviewCard block="carga" rows={rows('carga')} onEdit={onEdit} />
-        <ReviewCard block="datas" rows={rows('datas')} onEdit={onEdit} />
-        <ReviewCard block="seguro" rows={seguroRows} onEdit={onEdit} />
-        <ReviewCard block="agentes" rows={agentRows} onEdit={onEdit} />
-      </div>
-
-      <div className="flex flex-wrap items-center justify-end gap-4">
-        <p className="portal-small text-portal-neutral">
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <p className="text-sm text-foreground/75">
           A Freitas revisa a solicitação antes de acionar os agentes.
         </p>
         <Button type="button" onClick={onSubmit} disabled={submitting}>
@@ -201,55 +242,70 @@ export function ReviewStep({
           )}
         </Button>
       </div>
+
+      <WhatHappensNextPanel clientPicksAgents />
     </div>
   );
 }
 
-function ReviewCard({
+function EditButton({ title, onClick }: { title: string; onClick: () => void }) {
+  return (
+    <Button
+      type="button"
+      variant="ghost"
+      size="sm"
+      onClick={onClick}
+      aria-label={`Editar ${title}`}
+      className="min-h-11 shrink-0 text-brand-indigo"
+    >
+      <Pencil className="mr-1 h-4 w-4" />
+      Editar
+    </Button>
+  );
+}
+
+function ReceiptSection({
   block,
   rows,
   onEdit,
 }: {
   block: ReviewBlock;
-  rows: { term: string; value: string; multiline: boolean }[];
+  rows: Row[];
   onEdit: (block: ReviewBlock) => void;
 }) {
   const title = BLOCK_TITLES[block];
   const headingId = `revisar-${block}`;
   return (
-    <section className="portal-card p-6" aria-labelledby={headingId}>
+    <section className="border-t border-border px-6 py-5" aria-labelledby={headingId}>
       <div className="flex items-center justify-between gap-2">
-        <h2 id={headingId} className="portal-h3">
+        <h4 id={headingId} className="text-base font-semibold text-foreground">
           {title}
-        </h2>
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          onClick={() => onEdit(block)}
-          aria-label={`Editar ${title}`}
-          className="min-h-11 text-brand-indigo"
-        >
-          <Pencil className="mr-1 h-4 w-4" />
-          Editar
-        </Button>
+        </h4>
+        <EditButton title={title} onClick={() => onEdit(block)} />
       </div>
-      <dl className="mt-2 grid grid-cols-1 gap-x-4 gap-y-2 sm:grid-cols-[minmax(0,9rem)_minmax(0,1fr)]">
-        {rows.map((row) => (
-          <div key={row.term} className="contents">
-            <dt className="portal-small text-portal-neutral">{row.term}</dt>
-            <dd
-              className={
-                row.multiline
-                  ? 'portal-body whitespace-pre-line break-words text-foreground'
-                  : 'portal-body break-words text-foreground'
-              }
-            >
-              {row.value}
-            </dd>
-          </div>
-        ))}
-      </dl>
+      <Rows rows={rows} />
     </section>
+  );
+}
+
+function Rows({ rows }: { rows: Row[] }) {
+  return (
+    <dl className="mt-1 grid grid-cols-1 gap-x-6 gap-y-1 sm:grid-cols-[minmax(0,13rem)_minmax(0,1fr)] sm:gap-y-2.5">
+      {rows.map((row) => (
+        <div key={row.term} className="contents">
+          <dt className="pt-2 text-sm text-foreground/75 sm:pt-0">{row.term}</dt>
+          <dd
+            className={[
+              'text-[15px] break-words',
+              row.multiline ? 'whitespace-pre-line' : '',
+              row.empty ? 'italic text-portal-neutral' : 'text-foreground',
+            ].join(' ')}
+          >
+            {row.value}
+            {row.action && <span className="not-italic">{row.action}</span>}
+          </dd>
+        </div>
+      ))}
+    </dl>
   );
 }

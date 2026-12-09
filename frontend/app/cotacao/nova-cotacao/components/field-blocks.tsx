@@ -37,6 +37,35 @@ const FieldReadContext = createContext<Map<string, boolean> | null>(null);
 export const FieldReadProvider = FieldReadContext.Provider;
 
 /**
+ * Portal step ② (09/12/2026): the pending list lives at the top as questions,
+ * so under each field the form shows NO reason — only the field's border
+ * turns amber (CSS on `[data-pending-mark]`, see `.quote-flow` in
+ * globals.css). `reason` is the analyst-free default: the text under the field.
+ */
+const FieldHintStyleContext = createContext<'reason' | 'border'>('reason');
+
+export const FieldHintStyleProvider = FieldHintStyleContext.Provider;
+
+/**
+ * A discreet icon next to a label: this field still holds what the document
+ * reading put there. The words are in the tooltip and for screen readers; a
+ * line of "lido do documento" under every field made the form twice as tall.
+ */
+export function ReadMark({ field }: { field: string }) {
+  const read = useContext(FieldReadContext);
+  if (!read?.get(field)) return null;
+  return (
+    <span
+      title="Lido do documento"
+      className="inline-flex items-center text-portal-neutral"
+    >
+      <FileCheck2 aria-hidden="true" className="h-4 w-4" />
+      <span className="sr-only">lido do documento</span>
+    </span>
+  );
+}
+
+/**
  * Scrolls to a field, focuses its first control and flashes a ring around it.
  *
  * The ring is what makes the jump legible: after a smooth scroll the eye does
@@ -79,16 +108,15 @@ export function goToField(field: string): void {
  */
 export function FieldBlockHint({ field }: { field: string }) {
   const blocks = useContext(FieldBlocksContext);
-  const read = useContext(FieldReadContext);
+  const style = useContext(FieldHintStyleContext);
   const block = blocks?.get(field);
-  if (!block) {
-    // Discreet on purpose: the client only has to check it, not act on it.
-    if (!read?.get(field)) return null;
+  // "Lido do documento" is an icon next to the label now (`ReadMark`).
+  if (!block) return null;
+  if (style === 'border') {
     return (
-      <p className="portal-small flex items-center gap-1 text-portal-neutral">
-        <FileCheck2 aria-hidden="true" className="h-4 w-4 shrink-0" />
-        lido do documento
-      </p>
+      <span data-pending-mark className="sr-only">
+        Pendente: {block.reason}
+      </span>
     );
   }
   return (
@@ -270,10 +298,13 @@ export function ObservationSuggestions<
   suggestions,
   onUse,
   onIgnore,
+  onUseAll,
 }: {
   suggestions: T[];
   onUse: (suggestion: T) => void;
   onIgnore: (suggestion: T) => void;
+  /** Shown only with more than one suggestion. */
+  onUseAll?: () => void;
 }) {
   return (
     <div
@@ -281,10 +312,17 @@ export function ObservationSuggestions<
       aria-live="polite"
       className="flex flex-col gap-2 rounded-md border border-brand-indigo-800/30 bg-brand-indigo-100 p-2"
     >
-      <p className="portal-small flex items-center gap-1 font-medium text-brand-indigo">
-        <Lightbulb aria-hidden="true" className="h-4 w-4 shrink-0" />
-        Isto tem campo próprio
-      </p>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="portal-small flex items-center gap-1 font-medium text-brand-indigo">
+          <Lightbulb aria-hidden="true" className="h-4 w-4 shrink-0" />
+          Isto tem campo próprio
+        </p>
+        {onUseAll && suggestions.length > 1 && (
+          <Button type="button" size="sm" className="min-h-9" onClick={onUseAll}>
+            Usar todas
+          </Button>
+        )}
+      </div>
       <ul className="flex flex-col gap-2">
         {suggestions.map((suggestion) => (
           <li

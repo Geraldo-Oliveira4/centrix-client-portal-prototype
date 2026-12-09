@@ -12,10 +12,12 @@
 // ②; este passo não tem o que acusar. Sem agente marcado, a frase diz que a
 // Freitas escolhe — é uma escolha legítima, não uma falta.
 
-import { Clock, Users } from 'lucide-react';
+import { useState } from 'react';
+import { Clock } from 'lucide-react';
 
 import { Button, Checkbox, Input, Label } from '@/components/ui';
 import { useMyAgents } from '@/hooks/use-portal-agents';
+import { deadlinePhrase } from '@/app/portal/_shared/demo/quotation-checkout';
 import {
   routeLabel,
   splitAgentsForRoute,
@@ -55,16 +57,19 @@ export function AgentsStep({
   };
 
   const chosen = active.filter((agent) => ids.has(agent.id));
+  const phrase = deadlinePhrase(deadline);
+  // The date picker only opens on "alterar": the default (+2 days) is right for
+  // most requests, and an open datetime field reads as one more thing to fill.
+  const [editingDeadline, setEditingDeadline] = useState(!phrase);
 
   return (
     <div className="space-y-6">
-      <section className="portal-card space-y-4 p-6" aria-labelledby="agentes-titulo">
+      <section className="portal-card space-y-6 p-6" aria-labelledby="agentes-titulo">
         <div className="space-y-1">
-          <h2 id="agentes-titulo" className="portal-h3 flex items-center gap-2">
-            <Users className="h-6 w-6 text-brand-indigo" />
-            Agentes que recebem a solicitação
-          </h2>
-          <p className="portal-small text-portal-neutral">
+          <h3 id="agentes-titulo" className="portal-h3 text-lg">
+            Quem recebe a solicitação
+          </h3>
+          <p className="text-sm text-foreground/75">
             {label
               ? `Rota ${label}. Os recomendados já vêm marcados; marque ou desmarque à vontade.`
               : 'Sem origem e destino definidos não há histórico por rota; marque os agentes que quiser.'}{' '}
@@ -73,9 +78,9 @@ export function AgentsStep({
         </div>
 
         {isLoading ? (
-          <p className="portal-body text-portal-neutral">Carregando seus agentes…</p>
+          <p className="portal-body text-foreground/75">Carregando seus agentes…</p>
         ) : isError && active.length === 0 ? (
-          <p className="portal-body text-portal-neutral">
+          <p className="portal-body text-foreground/75">
             Não foi possível carregar seus agentes agora. Você pode seguir: a
             Freitas escolhe os agentes desta rota.
           </p>
@@ -95,32 +100,59 @@ export function AgentsStep({
               ids={ids}
               onToggle={toggle}
             />
-            <p className="portal-small text-portal-neutral">
+            <p className="text-[13px] text-foreground/70">
               Histórico de demonstração: pedidos desta rota respondidos e tempo
               médio até a resposta.
             </p>
           </>
         )}
-      </section>
 
-      <section className="portal-card space-y-4 p-6" aria-labelledby="prazo-titulo">
-        <h2 id="prazo-titulo" className="portal-h3 flex items-center gap-2">
-          <Clock className="h-6 w-6 text-brand-indigo" />
-          Prazo para receber as propostas
-        </h2>
-        <div className="flex max-w-xs flex-col gap-2">
-          <Label htmlFor="prazo-propostas">Receber propostas até (data e hora)</Label>
-          <Input
-            id="prazo-propostas"
-            type="datetime-local"
-            value={deadline}
-            onChange={(event) => onDeadlineChange(event.target.value)}
-          />
+        <div className="border-t border-border pt-5">
+          {editingDeadline || !phrase ? (
+            <div className="flex flex-col gap-2 sm:max-w-xs">
+              <Label htmlFor="prazo-propostas" className="flex items-center gap-2 text-base font-medium">
+                <Clock aria-hidden="true" className="h-5 w-5 text-brand-indigo" />
+                Receber propostas até
+              </Label>
+              <Input
+                id="prazo-propostas"
+                type="datetime-local"
+                value={deadline}
+                autoFocus={!!phrase}
+                onChange={(event) => onDeadlineChange(event.target.value)}
+              />
+              {phrase && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  className="self-start"
+                  onClick={() => setEditingDeadline(false)}
+                >
+                  Pronto
+                </Button>
+              )}
+            </div>
+          ) : (
+            <p className="flex flex-wrap items-center gap-x-2 text-base text-foreground">
+              <Clock aria-hidden="true" className="h-5 w-5 text-brand-indigo" />
+              Receber propostas até <strong className="font-semibold">{phrase}</strong>
+              <span aria-hidden="true" className="text-portal-neutral">·</span>
+              <button
+                type="button"
+                onClick={() => setEditingDeadline(true)}
+                className="min-h-9 font-medium text-brand-indigo underline underline-offset-4"
+                aria-label={`Alterar o prazo, hoje ${phrase}`}
+              >
+                alterar
+              </button>
+            </p>
+          )}
         </div>
       </section>
 
-      <div className="flex flex-wrap items-center justify-end gap-4">
-        <p role="status" className="portal-small text-portal-neutral">
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <p role="status" className="text-sm text-foreground/75">
           {chosen.length === 0
             ? 'Nenhum agente marcado: a Freitas escolhe os agentes desta rota.'
             : chosen.length === 1
@@ -151,15 +183,15 @@ function AgentList({
 }) {
   return (
     <fieldset className="space-y-2">
-      <legend className="portal-body font-medium text-foreground">{title}</legend>
+      <legend className="mb-2 text-sm font-semibold text-foreground">{title}</legend>
       {options.length === 0 ? (
-        <p className="portal-small text-portal-neutral">{empty}</p>
+        <p className="text-sm text-foreground/70">{empty}</p>
       ) : (
         <ul className="divide-y divide-border rounded-md border border-border">
           {options.map(({ agent, line }) => {
             const id = `agente-${agent.id}`;
             return (
-              <li key={agent.id} className="flex items-start gap-2 px-4 py-2">
+              <li key={agent.id} className="flex items-start gap-3 px-4 py-3">
                 <Checkbox
                   id={id}
                   className="mt-1"
@@ -171,7 +203,7 @@ function AgentList({
                   <Label htmlFor={id} className="portal-body cursor-pointer font-medium">
                     {agent.name}
                   </Label>
-                  <p id={`${id}-historico`} className="portal-small text-portal-neutral">
+                  <p id={`${id}-historico`} className="text-[13px] text-foreground/70">
                     {line}
                   </p>
                 </div>
