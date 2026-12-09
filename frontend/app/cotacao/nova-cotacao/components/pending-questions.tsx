@@ -242,7 +242,10 @@ export function PendingQuestions({
       tabIndex={-1}
       className="scroll-mt-28 focus-visible:outline-none"
     >
-      {count === 0 && fields.length === 0 ? (
+      {/* The heading follows the COUNT, not the rows still on screen: the
+          last text answer stays while it has focus, and by then nothing is
+          missing any more. */}
+      {count === 0 ? (
         <p
           id={`${FIELD_BLOCKS_SUMMARY_ID}-titulo`}
           role="status"
@@ -252,47 +255,47 @@ export function PendingQuestions({
           {readyLabel}
         </p>
       ) : (
-        <>
-          {/* The count lives in the sticky footer ("Faltam N"); here it is
-              only for screen readers, announced as it goes down. */}
-          <h3 id={`${FIELD_BLOCKS_SUMMARY_ID}-titulo`} className="portal-h3">
-            {title}
-            <span aria-live="polite" className="sr-only">
-              {' '}
-              {pendingCountLabel(count)}
-            </span>
-          </h3>
-          <ul className="mt-2 divide-y divide-border border-y border-border">
-            <AnimatePresence initial={false}>
-              {fields.map((field) => {
-                const block = byField.get(field) ?? lastBlock.current.get(field);
-                if (!block) return null;
-                return (
-                  <motion.li
-                    key={field}
-                    id={`${questionId(field)}-linha`}
-                    layout={reduceMotion ? false : 'position'}
-                    initial={{ opacity: 0, height: 0 }}
-                    animate={{ opacity: 1, height: 'auto' }}
-                    exit={{ opacity: 0, height: 0 }}
-                    transition={{ duration: reduceMotion ? 0 : 0.22, ease: [0.16, 1, 0.3, 1] }}
-                    className="overflow-hidden"
-                  >
-                    <QuestionRow
-                      block={block}
-                      pending={byField.has(field)}
-                      answeredOk={!byField.has(field) && (settling.has(field) || held.has(field) || justAnswered.includes(field))}
-                      allAnswered={count === 0}
-                      suggestion={byField.has(field) ? suggestionFor?.(field) : undefined}
-                      api={api}
-                      onHold={(on) => hold(field, on)}
-                    />
-                  </motion.li>
-                );
-              })}
-            </AnimatePresence>
-          </ul>
-        </>
+        // The count lives in the fixed footer ("N de M respondidas"); here it
+        // is only for screen readers, announced as it goes down.
+        <h3 id={`${FIELD_BLOCKS_SUMMARY_ID}-titulo`} className="portal-h3">
+          {title}
+          <span aria-live="polite" className="sr-only">
+            {' '}
+            {pendingCountLabel(count)}
+          </span>
+        </h3>
+      )}
+      {fields.length > 0 && (
+        <ul className="mt-2 divide-y divide-border border-y border-border">
+          <AnimatePresence initial={false}>
+            {fields.map((field) => {
+              const block = byField.get(field) ?? lastBlock.current.get(field);
+              if (!block) return null;
+              return (
+                <motion.li
+                  key={field}
+                  id={`${questionId(field)}-linha`}
+                  layout={reduceMotion ? false : 'position'}
+                  initial={{ opacity: 0, height: 0 }}
+                  animate={{ opacity: 1, height: 'auto' }}
+                  exit={{ opacity: 0, height: 0 }}
+                  transition={{ duration: reduceMotion ? 0 : 0.22, ease: [0.16, 1, 0.3, 1] }}
+                  className="overflow-hidden"
+                >
+                  <QuestionRow
+                    block={block}
+                    pending={byField.has(field)}
+                    answeredOk={!byField.has(field) && (settling.has(field) || held.has(field) || justAnswered.includes(field))}
+                    allAnswered={count === 0}
+                    suggestion={byField.has(field) ? suggestionFor?.(field) : undefined}
+                    api={api}
+                    onHold={(on) => hold(field, on)}
+                  />
+                </motion.li>
+              );
+            })}
+          </AnimatePresence>
+        </ul>
       )}
     </section>
   );
