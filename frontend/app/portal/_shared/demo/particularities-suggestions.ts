@@ -120,3 +120,67 @@ export function suggestFromParticularities(
     .filter((s) => (current[s.field] ?? '') !== s.value)
     .filter((s) => !ignored.has(s.id));
 }
+
+/**
+ * Como o recibo do passo ④ oferece a sugestão num campo vazio: "usar
+ * 08/01/2027?", "usar “seguro próprio”?", "usar “Não”?". O texto curto é o
+ * VALOR, não a pergunta do ②: ao lado do rótulo do campo, a pergunta inteira
+ * repetiria o nome dele.
+ */
+export function reviewOfferLabel(suggestion: ParticularitySuggestion): string {
+  if (suggestion.field === 'data_limite_necessidade') {
+    const [y, m, d] = suggestion.value.split('-');
+    return `usar ${d}/${m}/${y}?`;
+  }
+  if (suggestion.field === 'insurance_required') return 'usar “seguro próprio”?';
+  return 'usar “Não”?';
+}
+
+/**
+ * O que o cliente ignorou, preso ao texto de Particularidades em que ignorou.
+ *
+ * Mora no FLUXO, não no formulário: o ② ignora e o ④ precisa saber, e o
+ * formulário é remontado quando o ④ aplica uma sugestão. Sem isso, uma
+ * sugestão ignorada no ② voltava como oferta no recibo.
+ *
+ * Editar Particularidades ZERA a lista: o texto novo é outra leitura, e as
+ * sugestões dele são recalculadas do zero. `null` = nada ignorado.
+ */
+export interface IgnoredSuggestions {
+  /** O texto de Particularidades quando a lista começou (aparado). */
+  text: string;
+  ids: readonly string[];
+}
+
+function sameText(state: IgnoredSuggestions, text: string | null | undefined): boolean {
+  return state.text === (text ?? '').trim();
+}
+
+/** Os ids ignorados que valem para este texto; texto editado -> nenhum. */
+export function ignoredFor(
+  state: IgnoredSuggestions | null,
+  text: string | null | undefined,
+): ReadonlySet<string> {
+  return state && sameText(state, text) ? new Set(state.ids) : new Set();
+}
+
+/** Ignora uma sugestão. Se o texto mudou desde a última, a lista recomeça. */
+export function ignoreSuggestion(
+  state: IgnoredSuggestions | null,
+  text: string | null | undefined,
+  id: string,
+): IgnoredSuggestions {
+  const base = state && sameText(state, text) ? state.ids : [];
+  return { text: (text ?? '').trim(), ids: base.includes(id) ? base : [...base, id] };
+}
+
+/**
+ * Chamada a cada mudança de Particularidades: texto editado zera a lista (e
+ * ela não volta se o cliente desfizer a edição). Mesmo texto: nada muda.
+ */
+export function reconcileIgnored(
+  state: IgnoredSuggestions | null,
+  text: string | null | undefined,
+): IgnoredSuggestions | null {
+  return state && !sameText(state, text) ? null : state;
+}

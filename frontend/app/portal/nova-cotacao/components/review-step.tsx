@@ -125,19 +125,27 @@ export function ReviewStep({
   submitting,
   onEdit,
   onSubmit,
-  insuranceSuggestion,
+  deadline,
+  offers,
 }: {
   snapshot: FormSnapshot;
+  /**
+   * The deadline exactly as step ③ holds it (the `datetime-local` value). NOT
+   * `snapshot.desired_deadline`: the snapshot keeps it as UTC without a zone
+   * (for edit diffs), and reading that as local time showed "às 21h" for the
+   * "às 18h" of step ③.
+   */
+  deadline: string;
   agentNames: string[];
   documents: string[];
   submitting: boolean;
   onEdit: (block: ReviewBlock) => void;
   onSubmit: () => void;
   /**
-   * Insurance left blank while Particularidades says "seguro próprio": the
-   * row offers the suggestion instead of a bare "não informado".
+   * A blank field that Particularidades has a suggestion for: the row offers
+   * it ("usar 08/01/2027?") instead of a bare "não informado".
    */
-  insuranceSuggestion?: { label: string; apply: () => void } | null;
+  offers?: Partial<Record<SnapshotField, { label: string; apply: () => void }>>;
 }) {
   const rows = (block: Exclude<ReviewBlock, 'agentes'>): Row[] =>
     BLOCK_FIELDS[block]
@@ -148,7 +156,7 @@ export function ReviewStep({
         const value = display(field, snapshot[field]);
         // "Não" is an answer; only what reads "não informado" goes grey.
         const empty = value === 'não informado';
-        const offer = field === 'insurance_required' && empty && insuranceSuggestion;
+        const offer = empty ? offers?.[field] : undefined;
         return {
           term: CLIENT_LABELS[field] ?? SNAPSHOT_FIELD_LABELS[field],
           value,
@@ -159,10 +167,10 @@ export function ReviewStep({
               {' · '}
               <button
                 type="button"
-                onClick={insuranceSuggestion.apply}
-                className="font-medium text-brand-indigo underline underline-offset-4"
+                onClick={offer.apply}
+                className="min-h-9 font-medium text-brand-indigo underline underline-offset-4"
               >
-                usar “{insuranceSuggestion.label}”?
+                {offer.label}
               </button>
             </>
           ) : undefined,
@@ -181,11 +189,10 @@ export function ReviewStep({
     },
     {
       term: CLIENT_LABELS.desired_deadline!,
-      value:
-        deadlinePhrase(snapshot.desired_deadline as string | undefined) ??
-        formatSnapshotValue('desired_deadline', snapshot.desired_deadline),
+      // Same function and same value as step ③: one phrase for one deadline.
+      value: deadlinePhrase(deadline) ?? 'não informado',
       multiline: false,
-      empty: !filled(snapshot.desired_deadline),
+      empty: !deadlinePhrase(deadline),
     },
   ];
 

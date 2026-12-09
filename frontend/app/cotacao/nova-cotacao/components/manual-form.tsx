@@ -71,6 +71,12 @@ import {
 import { PendingQuestions, type PendingQuestionsApi } from './pending-questions';
 import { SegmentedChoice, YES_NO_OPTIONS } from './segmented-choice';
 import { pendingCountLabel } from '@/app/portal/_shared/demo/quotation-checkout';
+import {
+  ignoreSuggestion as addIgnored,
+  ignoredFor,
+  reconcileIgnored,
+  type IgnoredSuggestions,
+} from '@/app/portal/_shared/demo/particularities-suggestions';
 import { useBottomActionBar } from '@/app/portal/_shared/use-bottom-action-bar';
 import type { HardblockReport } from '@/app/portal/_shared/demo/quotation-hardblocks';
 import { HelpTip } from '@/components/help-tip';
@@ -252,6 +258,16 @@ interface ManualFormProps {
     current: Partial<ManualFormValues>,
     ignored: ReadonlySet<string>,
   ) => ObservationSuggestion[];
+  /**
+   * Portal stepped flow: who owns the ignored suggestions. Step ④ must not
+   * offer again what step ② ignored, and the form is remounted when ④ applies
+   * one, so the list lives in the flow. Editing Particularidades clears it.
+   * Without it the form keeps its own list.
+   */
+  ignoredSuggestions?: {
+    value: IgnoredSuggestions | null;
+    onChange: (next: IgnoredSuggestions | null) => void;
+  };
   /** Portal stepped flow: the hardblock copy speaks of the step, not of sending. */
   blockedCopy?: {
     /** "para seguir" in "Faltam 3 itens para seguir". */
@@ -396,7 +412,7 @@ export async function uploadManualAttachments(
   );
 }
 
-export function ManualForm({ clientId, onQuotationCreated, disabled, clientDna, attachmentFiles, onAttachmentFilesChange, createFn = createQuotation, exporterSection, exporterId, initialValues, draft, submitLabel, hardblocks, clientFacing, helpTips, onValuesChange, multiCargo, hideDesiredDeadline, documentValues, observationSuggestions, blockedCopy, questionsFirst }: ManualFormProps) {
+export function ManualForm({ clientId, onQuotationCreated, disabled, clientDna, attachmentFiles, onAttachmentFilesChange, createFn = createQuotation, exporterSection, exporterId, initialValues, draft, submitLabel, hardblocks, clientFacing, helpTips, onValuesChange, multiCargo, hideDesiredDeadline, documentValues, observationSuggestions, ignoredSuggestions: ignoredControl, blockedCopy, questionsFirst }: ManualFormProps) {
   // O rotulo com o "?" ao lado. Botao FORA do <label>: dentro dele, o clique
   // no "?" tambem focaria o campo.
   const withTip = (field: ManualFormHelpField, label: string, node: React.ReactNode) =>
@@ -455,7 +471,9 @@ export function ManualForm({ clientId, onQuotationCreated, disabled, clientDna, 
   // "Sim" to dangerous goods before a classification is chosen — a state the
   // `carga_perigosa` enum cannot hold. Only the hardblock mode asks it.
   const [cargaPerigosaDeclarada, setCargaPerigosaDeclarada] = useState(draft?.initial.flags?.cargaPerigosaDeclarada ?? false);
-  const [ignoredSuggestions, setIgnoredSuggestions] = useState<ReadonlySet<string>>(() => new Set());
+  const [ownIgnored, setOwnIgnored] = useState<IgnoredSuggestions | null>(null);
+  const ignoredState = ignoredControl ? ignoredControl.value : ownIgnored;
+  const setIgnoredState = ignoredControl ? ignoredControl.onChange : setOwnIgnored;
 
   const form = useForm<ManualFormValues>({
     resolver: zodResolver(hardblocks ? hardblockFormSchema : manualFormSchema),
@@ -641,8 +659,21 @@ export function ManualForm({ clientId, onQuotationCreated, disabled, clientDna, 
       )
     : null;
   const suggestions = observationSuggestions
-    ? observationSuggestions(watched.observations ?? '', watched, ignoredSuggestions)
+    ? observationSuggestions(
+        watched.observations ?? '',
+        watched,
+        ignoredFor(ignoredState, watched.observations),
+      )
     : [];
+  const ignoreSuggestion = (suggestion: ObservationSuggestion) =>
+    setIgnoredState(addIgnored(ignoredState, watched.observations, suggestion.id));
+  // Edited Particularidades: the suggestions are recomputed from scratch and
+  // the ignored list starts over (it does not come back on undo).
+  const watchedObservations = watched.observations;
+  useEffect(() => {
+    const next = reconcileIgnored(ignoredState, watchedObservations);
+    if (next !== ignoredState) setIgnoredState(next);
+  }, [ignoredState, watchedObservations, setIgnoredState]);
   const applySuggestion = (suggestion: ObservationSuggestion) => {
     if (suggestion.field === 'carga_perigosa') {
       // Same effect as answering "Não" in the dangerous-goods select.
@@ -1149,6 +1180,20 @@ export function ManualForm({ clientId, onQuotationCreated, disabled, clientDna, 
               title={questionsFirst.title}
               readyLabel={blockedCopy?.ready ?? 'Tudo certo: nada falta para seguir.'}
             />
+            {/* The suggestions live HERE in this mode, not under the text box:
+                the full form starts folded, and a suggestion inside it was
+                one the client never saw. */}
+            {suggestions.length > 0 && (
+              <ObservationSuggestions
+                title="Encontramos no seu texto"
+                note="Em Particularidades você escreveu algo que tem campo próprio. Nada é preenchido sem o seu clique."
+                className="p-4"
+                suggestions={suggestions}
+                onUse={applySuggestion}
+                onUseAll={() => suggestions.forEach(applySuggestion)}
+                onIgnore={ignoreSuggestion}
+              />
+            )}
             {questionsFirst.notice}
             <div className="flex flex-col gap-2">
               {questionsFirst.sourceLine}
@@ -1866,14 +1911,12 @@ export function ManualForm({ clientId, onQuotationCreated, disabled, clientDna, 
                     </FormControl>
                     <FormMessage />
                     <FieldBlockHint field="observations" />
-                    {suggestions.length > 0 && (
+                    {suggestions.length > 0 && !questionsMode && (
                       <ObservationSuggestions
                         suggestions={suggestions}
                         onUse={applySuggestion}
                         onUseAll={() => suggestions.forEach(applySuggestion)}
-                        onIgnore={(suggestion) =>
-                          setIgnoredSuggestions((prev) => new Set(Array.from(prev).concat(suggestion.id)))
-                        }
+                        onIgnore={ignoreSuggestion}
                       />
                     )}
                   </FormItem>
