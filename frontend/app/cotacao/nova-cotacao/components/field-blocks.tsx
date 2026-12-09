@@ -299,8 +299,16 @@ export function ObservationSuggestions<
   onUse,
   onIgnore,
   onUseAll,
+  title = 'Isto tem campo próprio',
+  note,
+  className,
 }: {
   suggestions: T[];
+  /** Heading of the block. */
+  title?: string;
+  /** One line under the heading: where the suggestions came from. */
+  note?: string;
+  className?: string;
   onUse: (suggestion: T) => void;
   onIgnore: (suggestion: T) => void;
   /** Shown only with more than one suggestion. */
@@ -310,13 +318,19 @@ export function ObservationSuggestions<
     <div
       role="status"
       aria-live="polite"
-      className="flex flex-col gap-2 rounded-md border border-brand-indigo-800/30 bg-brand-indigo-100 p-2"
+      className={cn(
+        'flex flex-col gap-2 rounded-md border border-brand-indigo-800/30 bg-brand-indigo-100 p-2',
+        className,
+      )}
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="portal-small flex items-center gap-1 font-medium text-brand-indigo">
-          <Lightbulb aria-hidden="true" className="h-4 w-4 shrink-0" />
-          Isto tem campo próprio
-        </p>
+        <div className="min-w-0">
+          <p className="portal-small flex items-center gap-1 font-medium text-brand-indigo">
+            <Lightbulb aria-hidden="true" className="h-4 w-4 shrink-0" />
+            {title}
+          </p>
+          {note && <p className="portal-small text-foreground/75">{note}</p>}
+        </div>
         {onUseAll && suggestions.length > 1 && (
           <Button type="button" size="sm" className="min-h-9" onClick={onUseAll}>
             Usar todas
@@ -327,7 +341,9 @@ export function ObservationSuggestions<
         {suggestions.map((suggestion) => (
           <li
             key={suggestion.id}
-            className="flex flex-wrap items-center justify-between gap-2"
+            // Phone: question above, buttons below, on every row. With wrap,
+            // only the longest question pushed its buttons down.
+            className="flex flex-col items-start gap-1 sm:flex-row sm:items-center sm:justify-between sm:gap-2"
           >
             <span className="portal-small min-w-0 text-foreground">
               {suggestion.question}

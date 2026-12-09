@@ -64,7 +64,11 @@ import {
   type ReviewBlock,
   type StepState,
 } from '@/app/portal/_shared/demo/quotation-steps';
-import { suggestFromParticularities } from '@/app/portal/_shared/demo/particularities-suggestions';
+import {
+  reviewOfferLabel,
+  suggestFromParticularities,
+  type ParticularitySuggestion,
+} from '@/app/portal/_shared/demo/particularities-suggestions';
 import {
   DOCUMENT_READ_DURATION_MS,
   readQuotationDocuments,
@@ -396,28 +400,44 @@ export function SteppedQuotation({
 
   const stepNumber = QUOTATION_STEPS.indexOf(steps.current) + 1;
 
-  // Seguro em branco com "seguro próprio" em Particularidades: o recibo
-  // oferece a sugestão em vez de um "não informado" seco. Aplicar remonta o
-  // formulário a partir do snapshot, para o ② e o ④ não divergirem.
-  const insuranceSuggestion = finalDraft
+  // Campo em branco com sugestão em Particularidades (data de chegada,
+  // perigosa, seguro): o recibo oferece a sugestão em vez de um "não
+  // informado" seco. Aplicar remonta o formulário a partir do snapshot, para o
+  // ② e o ④ não divergirem.
+  const reviewSuggestions = finalDraft
     ? suggestFromParticularities(finalDraft.values.observations, {
+        data_limite_necessidade: finalDraft.values.data_limite_necessidade,
+        carga_perigosa: finalDraft.values.carga_perigosa,
         insurance_required: finalDraft.values.insurance_required,
-      }).find((suggestion) => suggestion.field === 'insurance_required')
-    : undefined;
-  const applyInsurance = () => {
-    if (!snapshot || !insuranceSuggestion) return;
-    const next: ManualFormDraft = {
-      ...snapshot,
-      values: {
-        ...snapshot.values,
-        insurance_required: insuranceSuggestion.value as ManualFormValues['insurance_required'],
-      },
-    };
+      })
+    : [];
+  const applyReviewSuggestion = (suggestion: ParticularitySuggestion) => {
+    if (!snapshot) return;
+    const values = { ...snapshot.values };
+    let flags = snapshot.flags;
+    if (suggestion.field === 'carga_perigosa') {
+      // Same effect as answering "Não" at the top of step ②.
+      values.carga_perigosa = 'NAO';
+      values.un_number = '';
+      values.imo_class = '';
+      flags = { ...flags, cargaPerigosaDeclarada: false };
+    } else if (suggestion.field === 'insurance_required') {
+      values.insurance_required = suggestion.value as ManualFormValues['insurance_required'];
+    } else {
+      values.data_limite_necessidade = suggestion.value;
+    }
+    const next: ManualFormDraft = { ...snapshot, values, flags };
     setSnapshot(next);
     setFormInitial(next);
     setFormKey((k) => k + 1);
     persistDraft(next);
   };
+  const reviewOffers = Object.fromEntries(
+    reviewSuggestions.map((suggestion) => [
+      suggestion.field,
+      { label: reviewOfferLabel(suggestion), apply: () => applyReviewSuggestion(suggestion) },
+    ]),
+  );
 
   return (
     <div ref={topRef} className="scroll-mt-4 space-y-8">
@@ -540,9 +560,8 @@ export function SteppedQuotation({
             submitting={submitting}
             onEdit={edit}
             onSubmit={submit}
-            insuranceSuggestion={
-              insuranceSuggestion ? { label: 'seguro próprio', apply: applyInsurance } : null
-            }
+            deadline={deadline}
+            offers={reviewOffers}
           />
         )}
       </div>

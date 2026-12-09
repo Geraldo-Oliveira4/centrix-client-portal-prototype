@@ -9,7 +9,7 @@
 //   Shanghai → Santos · FOB · chegada até 08/01/2027"). Parte ausente SOME da
 //   linha em vez de virar "não informado": a linha resume, quem detalha são as
 //   seções abaixo dela.
-// - `deadlinePhrase`: o prazo do passo ③ como frase ("qui, 11/12 às 18h").
+// - `deadlinePhrase`: o prazo dos passos ③ e ④ como frase ("sex, 11/12 às 18h").
 // - `visibleQuestions`: quais perguntas pendentes o topo do passo ② mostra.
 //   A lista é a dos hardblocks, MAIS a pergunta que o cliente está digitando:
 //   uma resposta de texto fica completa na primeira letra, e a pergunta não
@@ -81,18 +81,41 @@ export function quotationSummaryLine(snapshot: Snapshot): string {
 const WEEKDAYS = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
 
 /**
- * "2026-12-11T18:00" -> "qui, 11/12 às 18h"; "…T18:30" -> "qui, 11/12 às 18h30".
- * O valor é o do `datetime-local`, sem fuso: lido como a hora local que o
- * cliente escolheu, nunca convertido. Vazio ou inválido -> `null`.
+ * O prazo de resposta como frase, A MESMA nos passos ③ e ④:
+ * "2026-12-11T18:00" -> "sex, 11/12 às 18h"; "…T18:30" -> "sex, 11/12 às 18h30".
+ *
+ * Duas grafias de entrada, e só duas:
+ * - a do `datetime-local`, sem fuso ("2026-12-11T18:00"): a hora que o cliente
+ *   escolheu, lida como está, NUNCA convertida;
+ * - um instante absoluto, com `Z` ou deslocamento ("2026-12-11T21:00:00.000Z",
+ *   como o payload devolve): vira a hora local do navegador.
+ *
+ * Em 09/12/2026 o ④ mostrava "às 21h" para o "às 18h" do ③ (navegador em
+ * America/Sao_Paulo): lia o prazo do snapshot da revisão, que o normaliza para
+ * UTC SEM o `Z` (`quotation-form-snapshot.ts::canonical`), e esta função tomava
+ * aquilo por hora local. Os dois passos agora passam o MESMO valor (o do
+ * campo); não alimente esta função com o prazo do snapshot. Vazio ou inválido
+ * -> `null`.
  */
 export function deadlinePhrase(value: string | null | undefined): string | null {
-  const match = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/.exec((value ?? '').trim());
+  const raw = (value ?? '').trim();
+  const match =
+    /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::\d{2}(?:\.\d+)?)?(Z|[+-]\d{2}:?\d{2})?$/.exec(raw);
   if (!match) return null;
-  const [, y, mo, d, h, mi] = match;
+  const [, y, mo, d, h, mi, zone] = match;
+  if (zone) {
+    const at = new Date(raw);
+    if (!Number.isFinite(at.getTime())) return null;
+    return phrase(at.getDay(), at.getDate(), at.getMonth() + 1, at.getHours(), at.getMinutes());
+  }
   const date = new Date(Date.UTC(Number(y), Number(mo) - 1, Number(d)));
-  if (date.getUTCDate() !== Number(d)) return null;
-  const hour = `${Number(h)}h${mi === '00' ? '' : mi}`;
-  return `${WEEKDAYS[date.getUTCDay()]}, ${d}/${mo} às ${hour}`;
+  if (date.getUTCDate() !== Number(d) || Number(h) > 23 || Number(mi) > 59) return null;
+  return phrase(date.getUTCDay(), Number(d), Number(mo), Number(h), Number(mi));
+}
+
+function phrase(weekday: number, day: number, month: number, hour: number, minute: number): string {
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${WEEKDAYS[weekday]}, ${pad(day)}/${pad(month)} às ${hour}h${minute === 0 ? '' : pad(minute)}`;
 }
 
 /**

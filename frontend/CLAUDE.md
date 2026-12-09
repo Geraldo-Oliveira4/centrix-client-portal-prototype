@@ -1524,6 +1524,10 @@ carga → ③ Agentes e prazo → ④ Revisar e enviar. Com a flag desligada a t
   ~760px (`quote-flow` em `page.tsx`, que também sobe o texto de apoio para
   13px — ver `globals.css`); título sem subtítulo; "fechar direto" só no ①
   (`directClose`); "O que acontece depois de enviar" só no ④, embaixo do botão.
+- **Sugestões de Particularidades no topo do ②**, logo abaixo das perguntas
+  pendentes ("Encontramos no seu texto", com "Usar", "Ignorar" e "Usar todas"
+  quando há mais de uma). Com `questionsFirst` elas saem de baixo do campo: o
+  formulário completo abre fechado, e ali o cliente não as via.
 - **O ② começa pelo que falta** (`questionsFirst` + `pending-questions.tsx`):
   os hardblocks viram perguntas de um clique no topo (Sim/Não segmentado, porto
   com busca, PO em texto); respondida, a pergunta sai com animação curta. A de
@@ -1537,11 +1541,18 @@ carga → ③ Agentes e prazo → ④ Revisar e enviar. Com a flag desligada a t
 - **Sim/Não em botões segmentados** (`segmented-choice.tsx`) só com
   `clientFacing`: o analista continua com o select. Linhas de dois campos viram
   uma coluna no celular (`pairGrid`), pela mesma razão do Incoterm cortado.
-- **③ e ④**: agentes e prazo num card, prazo como frase (`deadlinePhrase`) com
-  "alterar"; o ④ é um recibo com a linha `quotationSummaryLine` no topo e
-  seções com "Editar". Seguro em branco com "seguro próprio" em Particularidades
-  oferece a sugestão ali mesmo; aplicar remonta o formulário a partir do
-  snapshot, para ② e ④ não divergirem. "Editar" incrementa `openSignal`, que
+- **③ e ④**: agentes e prazo num card, prazo como frase com "alterar"; o ④ é
+  um recibo com a linha `quotationSummaryLine` no topo e seções com "Editar".
+- **O prazo é UMA frase nos dois passos** (`deadlinePhrase`, testada com o fuso
+  America/Sao_Paulo em `quotation-deadline-tz.test.ts`), e os dois passam o
+  MESMO valor: o do `datetime-local`. O ④ recebe `deadline` como prop e **não**
+  lê `snapshot.desired_deadline` — o snapshot normaliza o prazo para UTC sem o
+  `Z` (para o diff de edições), e foi assim que o ④ mostrou "às 21h" para o
+  "às 18h" do ③ (09/12/2026).
+- **Sugestão no campo vazio do ④**: todo campo do recibo em "não informado" que
+  tenha sugestão de Particularidades a oferece ("usar 08/01/2027?", "usar
+  “seguro próprio”?"; rótulo em `reviewOfferLabel`). Aplicar remonta o
+  formulário a partir do snapshot, para ② e ④ não divergirem. "Editar" incrementa `openSignal`, que
   abre o formulário completo antes do scroll até o campo.
 - **Leitura de documentos é simulada** (`quotation-document-read.ts`): nome de
   arquivo → campos fixos e fictícios, deixando pendências e três frases em

@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { suggestFromParticularities } from './particularities-suggestions.ts';
+import { reviewOfferLabel, suggestFromParticularities } from './particularities-suggestions.ts';
 
 test('data com "receber" vira data de chegada exigida', () => {
   const [s] = suggestFromParticularities('Precisamos receber a carga até 08/01/2027.');
@@ -84,4 +84,15 @@ test('ignorada não volta', () => {
   const all = suggestFromParticularities(text);
   const left = suggestFromParticularities(text, {}, new Set([all[0].id]));
   assert.deepEqual(left.map((s) => s.field), ['insurance_required']);
+});
+
+test('o recibo do ④ oferece o valor de cada sugestão', () => {
+  const all = suggestFromParticularities(
+    'Precisamos receber até 08/01/2027. Não é perigosa. Temos seguro próprio.',
+  );
+  assert.deepEqual(all.map(reviewOfferLabel), [
+    'usar 08/01/2027?',
+    'usar “Não”?',
+    'usar “seguro próprio”?',
+  ]);
 });

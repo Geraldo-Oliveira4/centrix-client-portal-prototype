@@ -643,6 +643,8 @@ export function ManualForm({ clientId, onQuotationCreated, disabled, clientDna, 
   const suggestions = observationSuggestions
     ? observationSuggestions(watched.observations ?? '', watched, ignoredSuggestions)
     : [];
+  const ignoreSuggestion = (suggestion: ObservationSuggestion) =>
+    setIgnoredSuggestions((prev) => new Set(Array.from(prev).concat(suggestion.id)));
   const applySuggestion = (suggestion: ObservationSuggestion) => {
     if (suggestion.field === 'carga_perigosa') {
       // Same effect as answering "Não" in the dangerous-goods select.
@@ -1149,6 +1151,20 @@ export function ManualForm({ clientId, onQuotationCreated, disabled, clientDna, 
               title={questionsFirst.title}
               readyLabel={blockedCopy?.ready ?? 'Tudo certo: nada falta para seguir.'}
             />
+            {/* The suggestions live HERE in this mode, not under the text box:
+                the full form starts folded, and a suggestion inside it was
+                one the client never saw. */}
+            {suggestions.length > 0 && (
+              <ObservationSuggestions
+                title="Encontramos no seu texto"
+                note="Em Particularidades você escreveu algo que tem campo próprio. Nada é preenchido sem o seu clique."
+                className="p-4"
+                suggestions={suggestions}
+                onUse={applySuggestion}
+                onUseAll={() => suggestions.forEach(applySuggestion)}
+                onIgnore={ignoreSuggestion}
+              />
+            )}
             {questionsFirst.notice}
             <div className="flex flex-col gap-2">
               {questionsFirst.sourceLine}
@@ -1866,14 +1882,12 @@ export function ManualForm({ clientId, onQuotationCreated, disabled, clientDna, 
                     </FormControl>
                     <FormMessage />
                     <FieldBlockHint field="observations" />
-                    {suggestions.length > 0 && (
+                    {suggestions.length > 0 && !questionsMode && (
                       <ObservationSuggestions
                         suggestions={suggestions}
                         onUse={applySuggestion}
                         onUseAll={() => suggestions.forEach(applySuggestion)}
-                        onIgnore={(suggestion) =>
-                          setIgnoredSuggestions((prev) => new Set(Array.from(prev).concat(suggestion.id)))
-                        }
+                        onIgnore={ignoreSuggestion}
                       />
                     )}
                   </FormItem>

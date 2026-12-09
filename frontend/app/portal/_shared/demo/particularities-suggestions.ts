@@ -120,3 +120,18 @@ export function suggestFromParticularities(
     .filter((s) => (current[s.field] ?? '') !== s.value)
     .filter((s) => !ignored.has(s.id));
 }
+
+/**
+ * Como o recibo do passo ④ oferece a sugestão num campo vazio: "usar
+ * 08/01/2027?", "usar “seguro próprio”?", "usar “Não”?". O texto curto é o
+ * VALOR, não a pergunta do ②: ao lado do rótulo do campo, a pergunta inteira
+ * repetiria o nome dele.
+ */
+export function reviewOfferLabel(suggestion: ParticularitySuggestion): string {
+  if (suggestion.field === 'data_limite_necessidade') {
+    const [y, m, d] = suggestion.value.split('-');
+    return `usar ${d}/${m}/${y}?`;
+  }
+  if (suggestion.field === 'insurance_required') return 'usar “seguro próprio”?';
+  return 'usar “Não”?';
+}
