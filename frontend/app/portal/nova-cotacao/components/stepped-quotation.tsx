@@ -85,6 +85,7 @@ import type { Exporter } from '@/types/exporter';
 import type { PortalAgent } from '@/types/portal-agent';
 import { StepBar } from './step-bar';
 import { AgentsStep } from './agents-step';
+import { focusFirstPendingQuestion } from '@/app/cotacao/nova-cotacao/components/pending-questions';
 import { ReviewStep } from './review-step';
 
 /** Os documentos dos quais a Freitas LÊ os dados da cotação. */
@@ -223,6 +224,7 @@ export function SteppedQuotation({
   const offline = useOfflineStatus().status === 'offline';
 
   const headingRef = useRef<HTMLHeadingElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
   const topRef = useRef<HTMLDivElement>(null);
   // Where to land after the next step change: a field (Editar), the summary
   // (envio devolvido) or the step heading (everything else).
@@ -261,7 +263,24 @@ export function SteppedQuotation({
         headingRef.current?.focus({ preventScroll: true });
       } else {
         topRef.current?.scrollIntoView({ block: 'start' });
-        headingRef.current?.focus({ preventScroll: true });
+        // ②: straight to the first pending question (the heading still
+        // names the step for whoever lands there with nothing pending).
+        if (!(steps.current === 'dados' && focusFirstPendingQuestion())) {
+          headingRef.current?.focus({ preventScroll: true });
+        }
+      }
+      // A short arrival, never a choreography: 180 ms of fade and 6 px of
+      // rise on the step that just appeared, none with reduced motion. The
+      // step ② form stays mounted (hidden) between steps, so this animates
+      // the panel instead of remounting anything.
+      if (!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
+        panelRef.current?.animate(
+          [
+            { opacity: 0, transform: 'translateY(6px)' },
+            { opacity: 1, transform: 'none' },
+          ],
+          { duration: 180, easing: 'cubic-bezier(0.16, 1, 0.3, 1)' },
+        );
       }
     });
     return () => window.cancelAnimationFrame(frame);
@@ -456,7 +475,7 @@ export function SteppedQuotation({
         onNavigate={(step: QuotationStep) => goTo(navigateTo(steps, step))}
       />
 
-      <div className="min-w-0 space-y-6">
+      <div ref={panelRef} className="min-w-0 space-y-6">
         {/* The step bar already shows the step name; the heading stays for
             screen readers and as the focus target after each step change. */}
         <h2 ref={headingRef} tabIndex={-1} className="sr-only">

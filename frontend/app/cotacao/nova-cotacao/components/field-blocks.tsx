@@ -291,6 +291,10 @@ export function SubmitBlockedNote({
  * Suggestions read from the free text, each with "Usar" and "Ignorar".
  * Nothing is applied until the click: a wrong guess filled silently would be
  * worse than the empty field it meant to fill.
+ *
+ * Light on purpose (polish of 09/12/2026): one hairline frame, no lilac fill,
+ * and the per-row actions are text buttons, not boxes inside the box. "Usar
+ * todas" is secondary: the only orange on the step is "Continuar".
  */
 export function ObservationSuggestions<
   T extends { id: string; question: string },
@@ -304,56 +308,56 @@ export function ObservationSuggestions<
   className,
 }: {
   suggestions: T[];
+  onUse: (suggestion: T) => void;
+  onIgnore: (suggestion: T) => void;
+  /** Shown only with more than one suggestion. */
+  onUseAll?: () => void;
   /** Heading of the block. */
   title?: string;
   /** One line under the heading: where the suggestions came from. */
   note?: string;
   className?: string;
-  onUse: (suggestion: T) => void;
-  onIgnore: (suggestion: T) => void;
-  /** Shown only with more than one suggestion. */
-  onUseAll?: () => void;
 }) {
   return (
-    <div
+    <section
       role="status"
       aria-live="polite"
-      className={cn(
-        'flex flex-col gap-2 rounded-md border border-brand-indigo-800/30 bg-brand-indigo-100 p-2',
-        className,
-      )}
+      className={cn('rounded-lg border border-border px-4 py-3', className)}
     >
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="min-w-0">
-          <p className="portal-small flex items-center gap-1 font-medium text-brand-indigo">
+      <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
+        <div className="min-w-0 space-y-0.5">
+          <p className="flex items-center gap-1.5 text-sm font-semibold text-brand-indigo">
             <Lightbulb aria-hidden="true" className="h-4 w-4 shrink-0" />
             {title}
           </p>
           {note && <p className="portal-small text-foreground/75">{note}</p>}
         </div>
         {onUseAll && suggestions.length > 1 && (
-          <Button type="button" size="sm" className="min-h-9" onClick={onUseAll}>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            className="min-h-9 border-brand-indigo-800/40 text-brand-indigo"
+            onClick={onUseAll}
+          >
             Usar todas
           </Button>
         )}
       </div>
-      <ul className="flex flex-col gap-2">
+      <ul className="mt-2 divide-y divide-border">
         {suggestions.map((suggestion) => (
           <li
             key={suggestion.id}
-            // Phone: question above, buttons below, on every row. With wrap,
-            // only the longest question pushed its buttons down.
-            className="flex flex-col items-start gap-1 sm:flex-row sm:items-center sm:justify-between sm:gap-2"
+            // Phone: question above, actions below, on every row.
+            className="flex flex-col items-start gap-0.5 py-2 sm:flex-row sm:items-center sm:justify-between sm:gap-3"
           >
-            <span className="portal-small min-w-0 text-foreground">
-              {suggestion.question}
-            </span>
-            <span className="flex shrink-0 gap-1">
+            <span className="min-w-0 text-sm text-foreground">{suggestion.question}</span>
+            <span className="-ml-3 flex shrink-0 sm:ml-0 sm:-mr-3">
               <Button
                 type="button"
                 size="sm"
-                variant="outline"
-                className="min-h-9"
+                variant="ghost"
+                className="min-h-9 font-semibold text-brand-indigo"
                 onClick={() => onUse(suggestion)}
               >
                 Usar
@@ -362,7 +366,7 @@ export function ObservationSuggestions<
                 type="button"
                 size="sm"
                 variant="ghost"
-                className="min-h-9"
+                className="min-h-9 text-foreground/75"
                 onClick={() => onIgnore(suggestion)}
               >
                 Ignorar
@@ -371,6 +375,6 @@ export function ObservationSuggestions<
           </li>
         ))}
       </ul>
-    </div>
+    </section>
   );
 }

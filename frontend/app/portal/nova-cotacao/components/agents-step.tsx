@@ -66,7 +66,7 @@ export function AgentsStep({
     <div className="space-y-6">
       <section className="portal-card space-y-6 p-6" aria-labelledby="agentes-titulo">
         <div className="space-y-1">
-          <h3 id="agentes-titulo" className="portal-h3 text-lg">
+          <h3 id="agentes-titulo" className="portal-h3">
             Quem recebe a solicitação
           </h3>
           <p className="text-sm text-foreground/75">
@@ -100,7 +100,7 @@ export function AgentsStep({
               ids={ids}
               onToggle={toggle}
             />
-            <p className="text-[13px] text-foreground/70">
+            <p className="portal-small text-foreground/70">
               Histórico de demonstração: pedidos desta rota respondidos e tempo
               médio até a resposta.
             </p>
@@ -203,7 +203,7 @@ function AgentList({
                   <Label htmlFor={id} className="portal-body cursor-pointer font-medium">
                     {agent.name}
                   </Label>
-                  <p id={`${id}-historico`} className="text-[13px] text-foreground/70">
+                  <p id={`${id}-historico`} className="portal-small text-foreground/70">
                     {line}
                   </p>
                 </div>

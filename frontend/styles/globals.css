@@ -630,6 +630,17 @@
   line-height: 1.45;
 }
 
+/* Escala dos quatro passos (polish de 09/12/2026), e só ela:
+ *   13 meta (.portal-small / text-xs)  · 14 apoio (text-sm)
+ *   16 corpo e valores (text-base)     · 18 pergunta do ② e linha do recibo (text-lg)
+ *   20 título de seção (.portal-h3)
+ * O título da página fica acima dela (.portal-h2). Nada de 15px ou 22px soltos
+ * dentro dos passos: um tamanho novo entra aqui primeiro. */
+.quote-flow .portal-h3 {
+  font-size: 20px;
+  line-height: 1.3;
+}
+
 .pending-borders [id^='campo-']:has(> [data-pending-mark])
   :is(input:not([type='checkbox']), textarea, button[role='combobox'], [role='radiogroup']) {
   border-color: hsl(var(--portal-warning));

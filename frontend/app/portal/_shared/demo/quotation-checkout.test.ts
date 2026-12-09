@@ -2,6 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
 import {
+  answeredProgress,
+  askedQuestions,
   brDate,
   deadlinePhrase,
   pendingCountLabel,
@@ -85,4 +87,22 @@ test('o contador do rodapé', () => {
   assert.equal(pendingCountLabel(0), 'Tudo certo');
   assert.equal(pendingCountLabel(1), 'Falta 1');
   assert.equal(pendingCountLabel(4), 'Faltam 4');
+});
+
+test('o rodapé do ② anda: respondidas de perguntadas', () => {
+  let asked: ReadonlySet<string> = new Set();
+  asked = askedQuestions(asked, ['porto_destino', 'carga_perigosa', 'stackability', 'carga_tombavel', 'client_reference']);
+  assert.equal(answeredProgress(asked.size, 5).label, '0 de 5 respondidas');
+
+  // Duas respondidas: o total não encolhe.
+  const same = askedQuestions(asked, ['porto_destino', 'carga_tombavel', 'client_reference']);
+  assert.equal(same, asked);
+  assert.equal(answeredProgress(same.size, 3).label, '2 de 5 respondidas');
+
+  // "Perigosa: Sim" abre o número UN: o total cresce, o já respondido fica.
+  asked = askedQuestions(asked, ['un_number']);
+  assert.equal(answeredProgress(asked.size, 1).label, '5 de 6 respondidas');
+
+  assert.deepEqual(answeredProgress(asked.size, 0), { label: 'Tudo certo', answered: 6, total: 6 });
+  assert.equal(answeredProgress(1, 1).label, '0 de 1 respondida');
 });

@@ -213,7 +213,7 @@ export function ReviewStep({
       <article className="portal-card" aria-labelledby="recibo-titulo">
         <header className="flex items-start justify-between gap-3 px-6 pb-4 pt-6">
           <div className="min-w-0 space-y-1">
-            <p className="text-[13px] font-medium uppercase tracking-wide text-foreground/70">
+            <p className="portal-small font-medium uppercase tracking-wide text-foreground/70">
               Sua solicitação
             </p>
             <h3 id="recibo-titulo" className="text-lg font-semibold leading-snug text-foreground">
@@ -303,7 +303,7 @@ function Rows({ rows }: { rows: Row[] }) {
           <dt className="pt-2 text-sm text-foreground/75 sm:pt-0">{row.term}</dt>
           <dd
             className={[
-              'text-[15px] break-words',
+              'text-base break-words',
               row.multiline ? 'whitespace-pre-line' : '',
               row.empty ? 'italic text-portal-neutral' : 'text-foreground',
             ].join(' ')}
