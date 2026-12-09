@@ -95,8 +95,8 @@ const MODAL_OPTIONS: SegmentedOption[] = [
 ];
 
 const DANGEROUS_OPTIONS: SegmentedOption[] = [
-  { value: 'nao', label: 'Não' },
   { value: 'sim', label: 'Sim' },
+  { value: 'nao', label: 'Não' },
 ];
 
 const CLASS_OPTIONS: SegmentedOption[] = [

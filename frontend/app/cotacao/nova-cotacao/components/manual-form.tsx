@@ -811,8 +811,8 @@ export function ManualForm({ clientId, onQuotationCreated, disabled, clientDna, 
             <SegmentedChoice
               labelledBy="carga-perigosa-rotulo"
               options={[
-                { value: 'nao', label: 'Não' },
                 { value: 'sim', label: 'Sim' },
+                { value: 'nao', label: 'Não' },
               ]}
               value={dangerousAnswer || undefined}
               onChange={(answer) => answerDangerous(answer as 'sim' | 'nao')}
