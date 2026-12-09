@@ -917,14 +917,12 @@ body:has([role='alertdialog'][data-state='open']) .support-root {
 }
 
 /* Visao geral de Minhas Cotacoes, desenho "A3 · Resolver na home" (09/12/2026).
- * Inter no texto e Space Grotesk nos titulos, SO nesta tela (cabecalho de
- * Minhas Cotacoes e a aba Visao geral): o resto do portal segue Source Sans 3 e
- * New Black. As duas fontes vem de `app/portal/cotacoes/quote-home-font.ts`. */
-.quote-home {
-  font-family: var(--font-qh-text), var(--font-source-sans), sans-serif;
-}
-.quote-home .qh-title {
-  font-family: var(--font-qh-title), var(--font-qh-text), sans-serif;
-  font-weight: 700;
-  letter-spacing: 0;
+ * Titulos na MESMA familia do resto do portal (New Black, fallback Source Sans):
+ * a fonte nao pode mudar quando o cliente troca de aba. Esta classe so existe
+ * porque os tamanhos do desenho (30px no titulo da pagina, 17px nas secoes) nao
+ * sao os de .portal-h1/h3; quem define o tamanho e o call site. Peso 600: o
+ * maior que a New Black tem em public/fonts/. */
+.qh-title {
+  font-family: 'New Black', var(--font-source-sans), 'Source Sans 3', sans-serif;
+  font-weight: 600;
 }

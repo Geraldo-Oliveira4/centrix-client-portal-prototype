@@ -297,6 +297,49 @@ export function validityBadge(validity: string | null | undefined, today: string
   return { label: `Válida até ${day.slice(8, 10)}/${day.slice(5, 7)}`, urgent: false };
 }
 
+// ------------------------------------------------------- chips de etapa ---
+// Abaixo da busca, três chips escolhem qual seção a coluna principal mostra,
+// uma por vez (desenho A3, 09/12/2026). A faixa de dado faltante e os Avisos de
+// cotação ficam sempre visíveis. Os números são os das próprias seções, já com
+// os filtros de empresa e de modal aplicados.
+
+export const OVERVIEW_STAGES = ['cotando', 'aprovar', 'aprovadas'] as const;
+export type OverviewStage = (typeof OVERVIEW_STAGES)[number];
+export const OVERVIEW_STAGE_STORAGE_KEY = 'centrix-proto-v2:cotacoes:visao-geral:etapa';
+
+export const isOverviewStage = (v: unknown): v is OverviewStage =>
+  (OVERVIEW_STAGES as readonly unknown[]).includes(v);
+
+/**
+ * Qual chip está ativo:
+ *   1. o clicado nesta visita, sempre (mesmo com a seção vazia: foi pedido);
+ *   2. o guardado no navegador, se a seção dele tiver item;
+ *   3. "Para aprovar", se tiver item;
+ *   4. o primeiro chip, na ordem da tela, que tiver item;
+ *   5. sem item em nenhum, "Para aprovar".
+ */
+export function pickOverviewStage(input: {
+  counts: Record<OverviewStage, number>;
+  clicked?: OverviewStage | null;
+  stored?: unknown;
+}): OverviewStage {
+  const { counts, clicked, stored } = input;
+  if (clicked) return clicked;
+  if (isOverviewStage(stored) && counts[stored] > 0) return stored;
+  if (counts.aprovar > 0) return 'aprovar';
+  return OVERVIEW_STAGES.find((s) => counts[s] > 0) ?? 'aprovar';
+}
+
+/** Quantas das que aguardam propostas já estão prontas para comparar (`readyToCompare`). */
+export function readyCount(
+  waiting: readonly { proposals?: readonly { total_brl: number }[] | null }[],
+  minProposals: number,
+): number {
+  return waiting.filter((q) =>
+    readyToCompare((q.proposals ?? []).filter((p) => p.total_brl > 0).length, minProposals),
+  ).length;
+}
+
 // ------------------------------------------------------ aguardam propostas ---
 
 /**

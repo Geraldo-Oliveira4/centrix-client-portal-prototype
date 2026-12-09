@@ -1,10 +1,20 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+  type ReactNode,
+} from 'react';
 import Link from 'next/link';
 import { Check, Filter, Search, TriangleAlert } from 'lucide-react';
 
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from '@/components/ui/popover';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import {
@@ -17,7 +27,11 @@ import { useMyShipments } from '@/hooks/use-portal-shipments';
 import { demoToday } from '@/lib/demo-clock';
 import { formatBRL, formatShortDate } from '@/lib/portal-formatters';
 import { TIPO_CONTAINER_LABELS } from '@/types/quotation';
-import type { PortalProposal, PortalQuotation, PortalQuotationsResponse } from '@/types/portal';
+import type {
+  PortalProposal,
+  PortalQuotation,
+  PortalQuotationsResponse,
+} from '@/types/portal';
 import type { PortalShipment } from '@/types/portal-shipment';
 
 import {
@@ -38,15 +52,23 @@ import {
   type QuotationReviewStore,
 } from '../../_shared/demo/quotation-review';
 import { updateQuotationReview } from '../../_shared/demo/use-quotation-review';
-import { approvalShipmentId, shipmentFromApproval } from '../../_shared/demo/quotation-approval';
+import {
+  approvalShipmentId,
+  shipmentFromApproval,
+} from '../../_shared/demo/quotation-approval';
 import { nextPoReference } from '../../_shared/demo/shipment-po-review';
-import { putShipmentPoReview, readShipmentPoStore } from '../../_shared/demo/use-shipment-po-review';
+import {
+  putShipmentPoReview,
+  readShipmentPoStore,
+} from '../../_shared/demo/use-shipment-po-review';
 import { setDemoValue, useDemoValue } from '../../_shared/demo/use-demo-store';
 import { usePortalModuleReleased } from '../../_shared/demo/use-feature-flags';
 import {
   COMPARE_THRESHOLDS,
   NOTICES_ANCHOR,
   OVERVIEW_MODALS,
+  OVERVIEW_STAGES,
+  OVERVIEW_STAGE_STORAGE_KEY,
   OVERVIEW_ROWS,
   QUOTATION_NOTICES,
   QUOTATION_NOTICES_STORE_NAME,
@@ -64,10 +86,13 @@ import {
   matchesModal,
   matchesOverviewSearch,
   parseQuotationNotices,
+  pickOverviewStage,
+  readyCount,
   readyToCompare,
   scenariosValidity,
   shipmentStatus,
   validityBadge,
+  type OverviewStage,
   type QuotationNotices,
   type ValidityBadge,
   type ScenarioGroup,
@@ -92,12 +117,17 @@ const BTN =
 export const BTN_SOFT = `${BTN} border border-primary bg-primary/15 text-foreground hover:bg-primary/25`;
 export const BTN_OUTLINE = `${BTN} border border-input bg-card text-foreground hover:bg-muted`;
 const BTN_SOLID = `${BTN} bg-foreground text-background hover:opacity-90`;
-const PILL = 'inline-flex items-center rounded-full px-2.5 py-1 text-xs font-semibold';
-const PILL_SM = 'inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-semibold';
-const ROW = 'flex flex-wrap items-center gap-x-5 gap-y-4 border-t border-portal-divider px-6 py-[18px]';
+const PILL =
+  'inline-flex items-center rounded-full px-2.5 py-1 text-xs font-semibold';
+const PILL_SM =
+  'inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-semibold';
+const ROW =
+  'flex flex-wrap items-center gap-x-5 gap-y-4 border-t border-portal-divider px-6 py-[18px]';
 
-const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
-const ddmm = (iso: string | null | undefined) => (iso ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}` : '—');
+const plural = (n: number, one: string, many: string) =>
+  `${n} ${n === 1 ? one : many}`;
+const ddmm = (iso: string | null | undefined) =>
+  iso ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}` : '—';
 
 // A mesma origem e o mesmo destino do cartão do Kanban (`quotation-card.tsx`).
 const routeOf = (q: PortalQuotation) =>
@@ -117,28 +147,52 @@ function modalOf(q: PortalQuotation): string | null {
 }
 
 const modalName = (q: PortalQuotation) =>
-  q.modal === 'AEREO' ? 'Aéreo' : q.modal === 'RODOVIARIO' ? 'Rodoviário' : q.modal ? 'Marítimo' : null;
+  q.modal === 'AEREO'
+    ? 'Aéreo'
+    : q.modal === 'RODOVIARIO'
+      ? 'Rodoviário'
+      : q.modal
+        ? 'Marítimo'
+        : null;
 
 /** "Marítimo e Aéreo": os modais dos cenários, sem repetir. */
 function modalsOf(rows: PortalQuotation[]): string {
-  const names = Array.from(new Set(rows.map(modalName).filter(Boolean))) as string[];
-  return names.length <= 1 ? names.join('') : `${names.slice(0, -1).join(', ')} e ${names[names.length - 1]}`;
+  const names = Array.from(
+    new Set(rows.map(modalName).filter(Boolean)),
+  ) as string[];
+  return names.length <= 1
+    ? names.join('')
+    : `${names.slice(0, -1).join(', ')} e ${names[names.length - 1]}`;
 }
 
 /** Coluna da esquerda: pedido em negrito, cotação em cinza, e a linha de rota. */
-function Identity({ q, title, refs, line }: { q: PortalQuotation; title?: string; refs?: string; line?: string }) {
+function Identity({
+  q,
+  title,
+  refs,
+  line,
+}: {
+  q: PortalQuotation;
+  title?: string;
+  refs?: string;
+  line?: string;
+}) {
   return (
     <div className="min-w-0 flex-[1_1_220px]">
       <p className="flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
         <span className="text-[15px] font-semibold text-foreground">
-          {title ?? (q.client_reference ? `Pedido ${q.client_reference}` : q.reference)}
+          {title ??
+            (q.client_reference ? `Pedido ${q.client_reference}` : q.reference)}
         </span>
         {(refs ?? (q.client_reference ? q.reference : null)) && (
-          <span className="text-xs text-portal-ink-2">{refs ?? q.reference}</span>
+          <span className="text-xs text-portal-ink-2">
+            {refs ?? q.reference}
+          </span>
         )}
       </p>
       <p className="mt-1 break-words text-[13px] text-portal-ink-2">
-        {line ?? [q.exporter_name, routeOf(q), modalOf(q)].filter(Boolean).join(' · ')}
+        {line ??
+          [q.exporter_name, routeOf(q), modalOf(q)].filter(Boolean).join(' · ')}
       </p>
     </div>
   );
@@ -148,7 +202,9 @@ function Identity({ q, title, refs, line }: { q: PortalQuotation; title?: string
 function Price({ value }: { value: number }) {
   return (
     <span className="inline-flex flex-wrap items-baseline gap-x-2">
-      <span className="text-[19px] font-bold tabular-nums text-foreground">{formatBRL(value)}</span>
+      <span className="text-[19px] font-bold tabular-nums text-foreground">
+        {formatBRL(value)}
+      </span>
       <span className="text-xs text-portal-ink-2">preço all-in</span>
     </span>
   );
@@ -173,7 +229,10 @@ function Section({
   children: ReactNode;
 }) {
   return (
-    <section className="overflow-hidden rounded-2xl border border-border bg-card" aria-labelledby={id}>
+    <section
+      className="overflow-hidden rounded-2xl border border-border bg-card"
+      aria-labelledby={id}
+    >
       <header className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-6 py-[18px]">
         <h2 id={id} className="qh-title text-[17px] text-foreground">
           {title}
@@ -181,13 +240,18 @@ function Section({
         {aside}
       </header>
       {count === 0 ? (
-        <p className="border-t border-portal-divider px-6 py-[18px] text-sm text-portal-ink-2">{empty}</p>
+        <p className="border-t border-portal-divider px-6 py-[18px] text-sm text-portal-ink-2">
+          {empty}
+        </p>
       ) : (
         <ul>{children}</ul>
       )}
       {more && (
         <div className="border-t border-portal-divider px-6 py-1">
-          <Link href={more.href} className="inline-flex min-h-11 items-center text-sm font-semibold text-brand-indigo underline underline-offset-4 hover:no-underline">
+          <Link
+            href={more.href}
+            className="inline-flex min-h-11 items-center text-sm font-semibold text-brand-indigo underline underline-offset-4 hover:no-underline"
+          >
             {more.label}
           </Link>
         </div>
@@ -208,7 +272,9 @@ function MissingDataBanner({
   const [open, setOpen] = useState(false);
   const [company, setCompany] = useState('');
   const [saved, setSaved] = useState(false);
-  const label = q.client_reference ? `Pedido ${q.client_reference}` : q.reference;
+  const label = q.client_reference
+    ? `Pedido ${q.client_reference}`
+    : q.reference;
   const fieldId = `importador-${q.id}`;
   return (
     <section
@@ -216,22 +282,36 @@ function MissingDataBanner({
       className="overflow-hidden rounded-xl border border-portal-warning/40 bg-portal-warning/10"
     >
       {saved ? (
-        <div role="status" className="flex flex-wrap items-center gap-x-3 gap-y-2 bg-portal-success/10 py-2 pl-4 pr-2">
+        <div
+          role="status"
+          className="flex flex-wrap items-center gap-x-3 gap-y-2 bg-portal-success/10 py-2 pl-4 pr-2"
+        >
           <p className="min-w-0 flex-[1_1_220px] text-sm font-semibold text-portal-success-ink">
             CNPJ salvo · {label} segue para os agentes
           </p>
-          <Link href={detailHref(q.id)} className="inline-flex min-h-11 items-center px-2 text-sm font-semibold text-brand-indigo underline underline-offset-4">
+          <Link
+            href={detailHref(q.id)}
+            className="inline-flex min-h-11 items-center px-2 text-sm font-semibold text-brand-indigo underline underline-offset-4"
+          >
             Ver pedido completo
           </Link>
         </div>
       ) : (
         <>
           <div className="flex flex-wrap items-center gap-x-3 gap-y-2 py-2 pl-4 pr-2">
-            <TriangleAlert className="h-5 w-5 shrink-0 text-portal-warning-ink" aria-hidden="true" />
+            <TriangleAlert
+              className="h-5 w-5 shrink-0 text-portal-warning-ink"
+              aria-hidden="true"
+            />
             <p className="min-w-0 flex-[1_1_220px] text-sm font-semibold text-foreground">
               {label} · falta o CNPJ do importador
             </p>
-            <button type="button" aria-expanded={open} onClick={() => setOpen((v) => !v)} className={BTN_SOFT}>
+            <button
+              type="button"
+              aria-expanded={open}
+              onClick={() => setOpen((v) => !v)}
+              className={BTN_SOFT}
+            >
               {open ? 'Fechar' : 'Preencher'}
             </button>
           </div>
@@ -245,7 +325,10 @@ function MissingDataBanner({
                 setSaved(true);
               }}
             >
-              <label htmlFor={fieldId} className="flex min-w-0 max-w-[360px] flex-[1_1_240px] flex-col gap-1.5 text-[13px] text-portal-ink-2">
+              <label
+                htmlFor={fieldId}
+                className="flex min-w-0 max-w-[360px] flex-[1_1_240px] flex-col gap-1.5 text-[13px] text-portal-ink-2"
+              >
                 CNPJ do importador
                 <select
                   id={fieldId}
@@ -264,11 +347,15 @@ function MissingDataBanner({
               <button type="submit" disabled={!company} className={BTN_SOFT}>
                 Salvar
               </button>
-              <Link href={detailHref(q.id)} className="inline-flex min-h-11 items-center text-sm font-semibold text-brand-indigo underline underline-offset-4">
+              <Link
+                href={detailHref(q.id)}
+                className="inline-flex min-h-11 items-center text-sm font-semibold text-brand-indigo underline underline-offset-4"
+              >
                 Ver pedido completo
               </Link>
               <p className="basis-full text-xs text-portal-ink-2">
-                Sem ele a cotação não segue para os agentes. Nesta demonstração o salvamento é simulado.
+                Sem ele a cotação não segue para os agentes. Nesta demonstração
+                o salvamento é simulado.
               </p>
             </form>
           )}
@@ -285,14 +372,18 @@ function MissingDataBanner({
  * payload da lista pode vir sem elas), as ilustrativas da V2 quando não há
  * nenhuma real, e só as liberadas pela revisão.
  */
-function useDecisionProposals(q: PortalQuotation, reviews: QuotationReviewStore) {
+function useDecisionProposals(
+  q: PortalQuotation,
+  reviews: QuotationReviewStore,
+) {
   const v2Released = usePortalModuleReleased('cotacaoV2');
   const { quotation } = useMyQuotation(q.id);
   const full = quotation ?? q;
-  const overlay = v2Released ? reviews[q.id] ?? null : null;
-  const all = overlay ? effectiveProposals(full) : full.proposals ?? [];
+  const overlay = v2Released ? (reviews[q.id] ?? null) : null;
+  const all = overlay ? effectiveProposals(full) : (full.proposals ?? []);
   const proposals = v2Released
-    ? (mergeQuotationV2({ ...full, proposals: all }, overlay).visibleProposals as PortalProposal[])
+    ? (mergeQuotationV2({ ...full, proposals: all }, overlay)
+        .visibleProposals as PortalProposal[])
     : all;
   return { quotation: full, proposals };
 }
@@ -315,9 +406,17 @@ function useDecision(
         readyDate: quotation.data_prontidao,
         needBy: quotation.data_limite_necessidade,
         apiRecommendedId:
-          recommendation?.recommended_proposal_id ?? proposals.find((p) => p.is_recommended)?.id ?? null,
+          recommendation?.recommended_proposal_id ??
+          proposals.find((p) => p.is_recommended)?.id ??
+          null,
       }),
-    [proposals, today, quotation.data_prontidao, quotation.data_limite_necessidade, recommendation],
+    [
+      proposals,
+      today,
+      quotation.data_prontidao,
+      quotation.data_limite_necessidade,
+      recommendation,
+    ],
   );
   const rec = summary.recommended;
 
@@ -328,9 +427,14 @@ function useDecision(
     if (isDemoProposal(p)) {
       // A MESMA aprovação ilustrativa do detalhe (`approveIllustrative`).
       const at = new Date().toISOString();
-      updateQuotationReview(q.id, (review) => approveQuotation(review, p.id, at));
+      updateQuotationReview(q.id, (review) =>
+        approveQuotation(review, p.id, at),
+      );
       const reference = nextPoReference(readShipmentPoStore(), []);
-      putShipmentPoReview(approvalShipmentId(q.id), shipmentFromApproval(reference, quotation, p, at));
+      putShipmentPoReview(
+        approvalShipmentId(q.id),
+        shipmentFromApproval(reference, quotation, p, at),
+      );
       onApproved(p.id);
     } else if (await approveProposal(q.id, p.id)) {
       onApproved(p.id);
@@ -346,16 +450,29 @@ type Decision = ReturnType<typeof useDecision>;
 /** Selo, preço, prazo e a comparação com a de menor custo. */
 function DecisionFigures({ d }: { d: Decision }) {
   const { rec, summary } = d;
-  if (!rec) return <p className="text-[13px] text-portal-ink-2">Ainda sem proposta válida para indicar.</p>;
+  if (!rec)
+    return (
+      <p className="text-[13px] text-portal-ink-2">
+        Ainda sem proposta válida para indicar.
+      </p>
+    );
   return (
     <div className="flex min-w-0 flex-col gap-[3px]">
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-        <span className={`${PILL_SM} bg-brand-indigo-100 text-brand-indigo`}>Recomendada</span>
+        <span className={`${PILL_SM} bg-brand-indigo-100 text-brand-indigo`}>
+          Recomendada
+        </span>
         <Price value={rec.proposal.total_brl} />
       </div>
       <p className="text-[13px] text-foreground">
-        {plural(rec.proposal.transit_time ?? 0, 'dia', 'dias')} · chega à fábrica em {ddmm(rec.arrival)}
-        {rec.onTime === false && <span className="text-portal-warning-ink"> (após a sua necessidade)</span>}
+        {plural(rec.proposal.transit_time ?? 0, 'dia', 'dias')} · chega à
+        fábrica em {ddmm(rec.arrival)}
+        {rec.onTime === false && (
+          <span className="text-portal-warning-ink">
+            {' '}
+            (após a sua necessidade)
+          </span>
+        )}
       </p>
       <p className="text-xs text-portal-ink-2">
         {summary.cheapest
@@ -373,7 +490,15 @@ function DecisionFigures({ d }: { d: Decision }) {
 }
 
 /** "Aprovar esta" → Confirmar/Cancelar → "Aprovada", e o comparativo como link pequeno. */
-function DecisionActions({ q, d, approvedId }: { q: PortalQuotation; d: Decision; approvedId: string | null }) {
+function DecisionActions({
+  q,
+  d,
+  approvedId,
+}: {
+  q: PortalQuotation;
+  d: Decision;
+  approvedId: string | null;
+}) {
   const { rec, confirming, setConfirming, busy, approve } = d;
   const done = !!rec && approvedId === rec.proposal.id;
   // O comparativo é link pequeno EMBAIXO do botão: ao lado, alargava a coluna
@@ -382,20 +507,38 @@ function DecisionActions({ q, d, approvedId }: { q: PortalQuotation; d: Decision
     <div className="flex flex-col items-start gap-1.5">
       {rec &&
         (done ? (
-          <span role="status" className={`${PILL} gap-1 bg-portal-success/10 text-sm text-portal-success-ink`}>
+          <span
+            role="status"
+            className={`${PILL} gap-1 bg-portal-success/10 text-sm text-portal-success-ink`}
+          >
             <Check className="h-4 w-4" aria-hidden="true" /> Aprovada
           </span>
         ) : confirming ? (
           <span className="flex flex-wrap gap-2">
-            <button type="button" onClick={approve} disabled={busy} className={BTN_SOLID}>
+            <button
+              type="button"
+              onClick={approve}
+              disabled={busy}
+              className={BTN_SOLID}
+            >
               Confirmar
             </button>
-            <button type="button" onClick={() => setConfirming(false)} disabled={busy} className={BTN_OUTLINE}>
+            <button
+              type="button"
+              onClick={() => setConfirming(false)}
+              disabled={busy}
+              className={BTN_OUTLINE}
+            >
               Cancelar
             </button>
           </span>
         ) : (
-          <button type="button" onClick={() => setConfirming(true)} disabled={!!approvedId} className={BTN_SOFT}>
+          <button
+            type="button"
+            onClick={() => setConfirming(true)}
+            disabled={!!approvedId}
+            className={BTN_SOFT}
+          >
             Aprovar esta
           </button>
         ))}
@@ -409,14 +552,24 @@ function DecisionActions({ q, d, approvedId }: { q: PortalQuotation; d: Decision
 function ValidityTag({ badge }: { badge: ValidityBadge | null }) {
   if (!badge) return null;
   return badge.urgent ? (
-    <span className={`${PILL} bg-portal-danger/10 text-portal-danger-ink`}>{badge.label}</span>
+    <span className={`${PILL} bg-portal-danger/10 text-portal-danger-ink`}>
+      {badge.label}
+    </span>
   ) : (
     <span className="text-[13px] text-portal-ink-2">{badge.label}</span>
   );
 }
 
 /** Uma cotação só: identidade | recomendada | validade e ação. */
-function DecisionRow({ q, reviews, today }: { q: PortalQuotation; reviews: QuotationReviewStore; today: string }) {
+function DecisionRow({
+  q,
+  reviews,
+  today,
+}: {
+  q: PortalQuotation;
+  reviews: QuotationReviewStore;
+  today: string;
+}) {
   const [approved, setApproved] = useState<string | null>(null);
   const d = useDecision(q, reviews, today, setApproved);
   return (
@@ -426,7 +579,9 @@ function DecisionRow({ q, reviews, today }: { q: PortalQuotation; reviews: Quota
         <DecisionFigures d={d} />
       </div>
       <div className="flex flex-none flex-col items-start gap-2">
-        <ValidityTag badge={d.rec ? validityBadge(d.rec.proposal.validity, today) : null} />
+        <ValidityTag
+          badge={d.rec ? validityBadge(d.rec.proposal.validity, today) : null}
+        />
         <DecisionActions q={q} d={d} approvedId={approved} />
       </div>
     </li>
@@ -475,13 +630,17 @@ function DecisionGroup({
 }) {
   // Aprovar um cenário fecha o pedido: os outros cenários deixam de ter "Aprovar".
   const [approved, setApproved] = useState<string | null>(null);
-  const [validities, setValidities] = useState<Record<string, string | null>>({});
+  const [validities, setValidities] = useState<Record<string, string | null>>(
+    {},
+  );
   const onValidity = useCallback(
-    (id: string, v: string | null) => setValidities((prev) => (prev[id] === v ? prev : { ...prev, [id]: v })),
+    (id: string, v: string | null) =>
+      setValidities((prev) => (prev[id] === v ? prev : { ...prev, [id]: v })),
     [],
   );
   const [first] = group.quotations;
-  if (group.quotations.length === 1) return <DecisionRow q={first} reviews={reviews} today={today} />;
+  if (group.quotations.length === 1)
+    return <DecisionRow q={first} reviews={reviews} today={today} />;
   const refs = group.quotations.map((q) => q.reference);
   const header = scenariosValidity(Object.values(validities), today);
   return (
@@ -490,10 +649,16 @@ function DecisionGroup({
         <Identity
           q={first}
           title={`${plural(group.quotations.length, 'cenário', 'cenários')} · ${
-            first.client_reference ? `Pedido ${first.client_reference}` : first.reference
+            first.client_reference
+              ? `Pedido ${first.client_reference}`
+              : first.reference
           }`}
           refs={`${refs.slice(0, -1).join(', ')} e ${refs[refs.length - 1]}`}
-          line={[first.exporter_name, modalsOf(group.quotations), header && !header.urgent ? header.label : null]
+          line={[
+            first.exporter_name,
+            modalsOf(group.quotations),
+            header && !header.urgent ? header.label : null,
+          ]
             .filter(Boolean)
             .join(' · ')}
         />
@@ -518,7 +683,13 @@ function DecisionGroup({
 
 // ------------------------------------------------- aguardam propostas ---
 
-function WaitingRow({ q, minProposals }: { q: PortalQuotation; minProposals: number }) {
+function WaitingRow({
+  q,
+  minProposals,
+}: {
+  q: PortalQuotation;
+  minProposals: number;
+}) {
   const { agents, selectedAgentIds } = useQuotationAgents(q.id);
   const valid = (q.proposals ?? []).filter((p) => p.total_brl > 0).length;
   const received = q.proposals?.length || q.proposals_count || 0;
@@ -530,7 +701,9 @@ function WaitingRow({ q, minProposals }: { q: PortalQuotation; minProposals: num
     <li className={ROW}>
       <Identity q={q} />
       <div className="flex min-w-0 flex-[1_1_240px] flex-col gap-1.5">
-        <p className="text-[13px] text-foreground">{agentsAnswered(received, invited)}</p>
+        <p className="text-[13px] text-foreground">
+          {agentsAnswered(received, invited)}
+        </p>
         {ratio !== null && (
           <div
             role="progressbar"
@@ -540,17 +713,29 @@ function WaitingRow({ q, minProposals }: { q: PortalQuotation; minProposals: num
             aria-valuenow={Math.round(ratio * 100)}
             className="h-1.5 overflow-hidden rounded-full bg-portal-divider"
           >
-            <div className="h-full rounded-full bg-brand-indigo" style={{ width: `${ratio * 100}%` }} />
+            <div
+              className="h-full rounded-full bg-brand-indigo"
+              style={{ width: `${ratio * 100}%` }}
+            />
           </div>
         )}
       </div>
       <div className="flex flex-none flex-col items-start gap-2">
         {ready ? (
-          <span className={`${PILL} bg-portal-success/10 text-portal-success-ink`}>Pronta para comparar</span>
+          <span
+            className={`${PILL} bg-portal-success/10 text-portal-success-ink`}
+          >
+            Pronta para comparar
+          </span>
         ) : (
-          <span className="text-[13px] text-portal-ink-2">Aguardando agentes</span>
+          <span className="text-[13px] text-portal-ink-2">
+            Aguardando agentes
+          </span>
         )}
-        <Link href={ready ? compareHref(q.id) : detailHref(q.id)} className={ready ? BTN_SOFT : BTN_OUTLINE}>
+        <Link
+          href={ready ? compareHref(q.id) : detailHref(q.id)}
+          className={ready ? BTN_SOFT : BTN_OUTLINE}
+        >
           {ready ? 'Ver propostas' : 'Acompanhar'}
         </Link>
       </div>
@@ -571,7 +756,9 @@ function ApprovedRow({
   overlayProposalId: string | null;
   today: string;
 }) {
-  const proposals = overlayProposalId ? effectiveProposals(q) : q.proposals ?? [];
+  const proposals = overlayProposalId
+    ? effectiveProposals(q)
+    : (q.proposals ?? []);
   const proposal = approvedProposal({ ...q, proposals }, overlayProposalId);
   const arrival = approvedArrival(q, proposal, today);
   const day = approvedOn(q);
@@ -579,12 +766,18 @@ function ApprovedRow({
     <li className={ROW}>
       <Identity q={q} />
       <div className="flex min-w-0 flex-[1_1_260px] flex-col gap-[3px]">
-        <p className="text-xs text-portal-ink-2">{day ? `Aprovada em ${ddmm(day)}` : 'Aprovada'}</p>
-        {proposal && proposal.total_brl > 0 && <Price value={proposal.total_brl} />}
+        <p className="text-xs text-portal-ink-2">
+          {day ? `Aprovada em ${ddmm(day)}` : 'Aprovada'}
+        </p>
+        {proposal && proposal.total_brl > 0 && (
+          <Price value={proposal.total_brl} />
+        )}
         {proposal && (
           <p className="text-[13px] text-foreground">
             {[
-              proposal.transit_time ? plural(proposal.transit_time, 'dia', 'dias') : null,
+              proposal.transit_time
+                ? plural(proposal.transit_time, 'dia', 'dias')
+                : null,
               arrival ? `chega à fábrica em ${ddmm(arrival)}` : null,
             ]
               .filter(Boolean)
@@ -593,9 +786,15 @@ function ApprovedRow({
         )}
       </div>
       <div className="flex flex-none flex-col items-start gap-2">
-        <span className={`${PILL} bg-brand-indigo-100 text-brand-indigo`}>{shipmentStatus(shipment?.estado)}</span>
+        <span className={`${PILL} bg-brand-indigo-100 text-brand-indigo`}>
+          {shipmentStatus(shipment?.estado)}
+        </span>
         <Link
-          href={shipment ? `/portal/embarques/${shipment.id}` : '/portal/cotacoes?tab=aprovadas'}
+          href={
+            shipment
+              ? `/portal/embarques/${shipment.id}`
+              : '/portal/cotacoes?tab=aprovadas'
+          }
           className={BTN_SOFT}
         >
           {shipment ? 'Ver embarque' : 'Abrir embarque'}
@@ -608,15 +807,22 @@ function ApprovedRow({
 // --------------------------------------------------- avisos de cotação ---
 
 function QuotationNoticesCard() {
-  const notices = useDemoValue(QUOTATION_NOTICES_STORE_NAME, parseQuotationNotices);
-  const save = (next: QuotationNotices) => setDemoValue(QUOTATION_NOTICES_STORE_NAME, next);
+  const notices = useDemoValue(
+    QUOTATION_NOTICES_STORE_NAME,
+    parseQuotationNotices,
+  );
+  const save = (next: QuotationNotices) =>
+    setDemoValue(QUOTATION_NOTICES_STORE_NAME, next);
   return (
     <section
       id={NOTICES_ANCHOR}
       className="scroll-mt-24 overflow-hidden rounded-2xl border border-border bg-card"
       aria-labelledby="visao-geral-avisos"
     >
-      <h2 id="visao-geral-avisos" className="qh-title px-5 pb-2.5 pt-4 text-[17px] text-foreground">
+      <h2
+        id="visao-geral-avisos"
+        className="qh-title px-5 pb-2.5 pt-4 text-[17px] text-foreground"
+      >
         Avisos de cotação
       </h2>
       <ul>
@@ -626,7 +832,10 @@ function QuotationNoticesCard() {
             className="flex min-h-14 flex-wrap items-center justify-between gap-x-3 gap-y-2 border-t border-portal-divider px-5 py-2.5"
           >
             <div className="flex min-w-0 flex-[1_1_170px] flex-col gap-1">
-              <Label htmlFor={`aviso-${n.id}`} className="text-sm font-semibold text-foreground">
+              <Label
+                htmlFor={`aviso-${n.id}`}
+                className="text-sm font-semibold text-foreground"
+              >
                 {n.label}
               </Label>
               {n.id === 'comparativo' && notices.on.comparativo && (
@@ -636,7 +845,12 @@ function QuotationNoticesCard() {
                     aria-label="Número de propostas para o aviso"
                     value={notices.minProposals}
                     onChange={(e) =>
-                      save({ ...notices, minProposals: Number(e.target.value) as QuotationNotices['minProposals'] })
+                      save({
+                        ...notices,
+                        minProposals: Number(
+                          e.target.value,
+                        ) as QuotationNotices['minProposals'],
+                      })
                     }
                     className="h-9 rounded-lg border border-input bg-card px-2 text-[13px] text-foreground"
                   >
@@ -654,7 +868,9 @@ function QuotationNoticesCard() {
               id={`aviso-${n.id}`}
               aria-describedby={`aviso-${n.id}-dica`}
               checked={notices.on[n.id]}
-              onCheckedChange={(on) => save({ ...notices, on: { ...notices.on, [n.id]: on } })}
+              onCheckedChange={(on) =>
+                save({ ...notices, on: { ...notices.on, [n.id]: on } })
+              }
             />
             <span id={`aviso-${n.id}-dica`} className="sr-only">
               {n.hint}
@@ -663,7 +879,9 @@ function QuotationNoticesCard() {
         ))}
       </ul>
       <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-t border-portal-divider px-5 py-3">
-        <p className="text-xs text-portal-ink-2">Fica salvo neste navegador. Nesta demonstração nenhum aviso é enviado.</p>
+        <p className="text-xs text-portal-ink-2">
+          Fica salvo neste navegador. Nesta demonstração nenhum aviso é enviado.
+        </p>
         <Link href="/portal/preferencias/alertas" className={LINK}>
           Mais preferências
         </Link>
@@ -674,7 +892,13 @@ function QuotationNoticesCard() {
 
 // ------------------------------------------------------------ filtros ---
 
-function FiltersButton({ modal, onModal }: { modal: string; onModal: (v: string) => void }) {
+function FiltersButton({
+  modal,
+  onModal,
+}: {
+  modal: string;
+  onModal: (v: string) => void;
+}) {
   return (
     <Popover>
       <PopoverTrigger asChild>
@@ -682,34 +906,158 @@ function FiltersButton({ modal, onModal }: { modal: string; onModal: (v: string)
           <Filter className="h-4 w-4" aria-hidden="true" />
           Filtros
           {modal && (
-            <span className="rounded-full bg-brand-indigo-100 px-1.5 text-xs text-brand-indigo">1</span>
+            <span className="rounded-full bg-brand-indigo-100 px-1.5 text-xs text-brand-indigo">
+              1
+            </span>
           )}
         </button>
       </PopoverTrigger>
       <PopoverContent align="end" className="w-60 space-y-2 p-4">
-        <p id="filtro-modal" className="text-[13px] font-semibold text-foreground">
+        <p
+          id="filtro-modal"
+          className="text-[13px] font-semibold text-foreground"
+        >
           Modal
         </p>
-        <div role="radiogroup" aria-labelledby="filtro-modal" className="flex flex-col gap-1">
-          {[{ value: '', label: 'Todos os modais' }, ...OVERVIEW_MODALS].map((m) => (
-            <label key={m.value} className="flex min-h-9 cursor-pointer items-center gap-2 text-sm text-foreground">
-              <input
-                type="radio"
-                name="filtro-modal"
-                checked={modal === m.value}
-                onChange={() => onModal(m.value)}
-                className="h-4 w-4 accent-[hsl(var(--indigo))]"
-              />
-              {m.label}
-            </label>
-          ))}
+        <div
+          role="radiogroup"
+          aria-labelledby="filtro-modal"
+          className="flex flex-col gap-1"
+        >
+          {[{ value: '', label: 'Todos os modais' }, ...OVERVIEW_MODALS].map(
+            (m) => (
+              <label
+                key={m.value}
+                className="flex min-h-9 cursor-pointer items-center gap-2 text-sm text-foreground"
+              >
+                <input
+                  type="radio"
+                  name="filtro-modal"
+                  checked={modal === m.value}
+                  onChange={() => onModal(m.value)}
+                  className="h-4 w-4 accent-[hsl(var(--indigo))]"
+                />
+                {m.label}
+              </label>
+            ),
+          )}
         </div>
       </PopoverContent>
     </Popover>
   );
 }
 
+// ------------------------------------------------------ chips de etapa ---
+
+const STAGE_LABEL: Record<OverviewStage, string> = {
+  cotando: 'Em cotação',
+  aprovar: 'Para aprovar',
+  aprovadas: 'Aprovadas · 30 dias',
+};
+const STAGE_PANEL = 'visao-geral-etapa';
+
+function readStoredStage(): unknown {
+  try {
+    return window.localStorage.getItem(OVERVIEW_STAGE_STORAGE_KEY);
+  } catch {
+    return null;
+  }
+}
+
+function storeStage(stage: OverviewStage) {
+  try {
+    window.localStorage.setItem(OVERVIEW_STAGE_STORAGE_KEY, stage);
+  } catch {
+    // Sem localStorage (modo privado, cota): a escolha vale só nesta visita.
+  }
+}
+
+function StageChips({
+  active,
+  counts,
+  ready,
+  onPick,
+}: {
+  active: OverviewStage;
+  counts: Record<OverviewStage, number>;
+  ready: number;
+  onPick: (stage: OverviewStage) => void;
+}) {
+  const move = (from: OverviewStage, step: number) => {
+    const i = OVERVIEW_STAGES.indexOf(from);
+    const next =
+      OVERVIEW_STAGES[
+        (i + step + OVERVIEW_STAGES.length) % OVERVIEW_STAGES.length
+      ];
+    onPick(next);
+    document.getElementById(`etapa-${next}`)?.focus();
+  };
+  return (
+    // No celular os chips rolam DENTRO da linha; a página não rola de lado.
+    <div className="-mx-1 overflow-x-auto px-1 py-1">
+      <div
+        role="tablist"
+        aria-label="Etapas das cotações"
+        className="flex w-max gap-3"
+      >
+        {OVERVIEW_STAGES.map((stage) => {
+          const on = stage === active;
+          return (
+            <button
+              key={stage}
+              id={`etapa-${stage}`}
+              type="button"
+              role="tab"
+              aria-selected={on}
+              aria-controls={STAGE_PANEL}
+              tabIndex={on ? 0 : -1}
+              onClick={() => onPick(stage)}
+              onKeyDown={(e) => {
+                if (e.key === 'ArrowRight') move(stage, 1);
+                if (e.key === 'ArrowLeft') move(stage, -1);
+              }}
+              className={`flex min-h-12 shrink-0 items-center gap-x-2.5 whitespace-nowrap rounded-full border-2 px-[18px] py-1.5 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+                on
+                  ? 'border-brand-navy bg-brand-navy text-white dark:border-brand-indigo'
+                  : 'border-border bg-card text-foreground hover:bg-muted'
+              }`}
+            >
+              <span>{STAGE_LABEL[stage]}</span>
+              <span
+                className={`qh-title text-base tabular-nums ${on ? 'text-white' : 'text-brand-indigo'}`}
+              >
+                {counts[stage]}
+              </span>
+              {stage === 'cotando' && ready > 0 && (
+                <span
+                  className={`text-[13px] font-medium ${on ? 'text-brand-indigo-200' : 'text-portal-ink-2'}`}
+                >
+                  · {plural(ready, 'pronta', 'prontas')} para comparar
+                </span>
+              )}
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
 // -------------------------------------------------------------- aba ---
+
+const NARROW_QUERY = '(max-width: 479.98px)';
+
+function useNarrow(query: string): boolean {
+  const [match, setMatch] = useState(false);
+  useEffect(() => {
+    const mq = window.matchMedia(query);
+    const update = () => setMatch(mq.matches);
+    update();
+    mq.addEventListener('change', update);
+    return () => mq.removeEventListener('change', update);
+  }, [query]);
+  return match;
+}
 
 export function OverviewTab({
   data,
@@ -725,16 +1073,32 @@ export function OverviewTab({
   company: string;
   onCompanyChange: (company: string) => void;
 }) {
-  const [today] = useState(() => demoToday(typeof window === 'undefined' ? '' : window.location.search));
+  const [today] = useState(() =>
+    demoToday(typeof window === 'undefined' ? '' : window.location.search),
+  );
   const [query, setQuery] = useState('');
   const [modal, setModal] = useState('');
+  // Abaixo de 480px a frase longa é cortada no campo; vira a curta. Placeholder
+  // não troca por CSS, daí a media query em JS.
+  const narrow = useNarrow(NARROW_QUERY);
+  // O chip clicado nesta visita; o guardado no navegador entra no pick.
+  const [clicked, setClicked] = useState<OverviewStage | null>(null);
+  const [stored, setStored] = useState<unknown>(null);
+  useEffect(() => setStored(readStoredStage()), []);
   const { shipments } = useMyShipments();
   const overrides = useDemoValue(IMPORTER_STORE_NAME, parseImporterOverrides);
-  const notices = useDemoValue(QUOTATION_NOTICES_STORE_NAME, parseQuotationNotices);
+  const notices = useDemoValue(
+    QUOTATION_NOTICES_STORE_NAME,
+    parseQuotationNotices,
+  );
 
   // Os MESMOS baldes do Kanban, já realocados pela V2: os números batem.
   const buckets = useMemo(
-    () => relocateBucketsV2(data.buckets, reviews) as PortalQuotationsResponse['buckets'],
+    () =>
+      relocateBucketsV2(
+        data.buckets,
+        reviews,
+      ) as PortalQuotationsResponse['buckets'],
     [data.buckets, reviews],
   );
   const keep = (q: PortalQuotation) =>
@@ -745,35 +1109,62 @@ export function OverviewTab({
     const filtered = Object.fromEntries(
       Object.entries(buckets).map(([k, rows]) => [k, rows.filter(keep)]),
     ) as PortalQuotationsResponse['buckets'];
-    return groupOverview({ buckets: filtered, approved: approved.filter(keep), today });
+    return groupOverview({
+      buckets: filtered,
+      approved: approved.filter(keep),
+      today,
+    });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [buckets, approved, today, query, company, modal, overrides]);
 
   // A faixa só mostra o que falta e o cliente pode resolver aqui: o importador.
   // A salva nesta visita continua na tela, agora como confirmação.
   const [savedHere, setSavedHere] = useState<string[]>([]);
-  const missing = groups.missing.filter((q) => companyOf(q, overrides) == null || savedHere.includes(q.id));
+  const missing = groups.missing.filter(
+    (q) => companyOf(q, overrides) == null || savedHere.includes(q.id),
+  );
   const saveImporter = (id: string, value: string) => {
     setSavedHere((ids) => [...ids, id]);
-    setDemoValue(IMPORTER_STORE_NAME, { ...overrides, [id]: value } satisfies Record<string, string>);
+    setDemoValue(IMPORTER_STORE_NAME, {
+      ...overrides,
+      [id]: value,
+    } satisfies Record<string, string>);
   };
 
   const decisionGroups = groupScenarios(groups.deciding);
   const shownDecisions = decisionGroups.slice(0, OVERVIEW_ROWS);
-  const shipmentOf = (q: PortalQuotation) => shipments?.find((s) => s.quotation_id === q.id);
+  const shipmentOf = (q: PortalQuotation) =>
+    shipments?.find((s) => s.quotation_id === q.id);
   const filtering = !!query.trim() || !!company || !!modal;
+  const counts: Record<OverviewStage, number> = {
+    cotando: groups.waiting.length,
+    aprovar: groups.deciding.length,
+    aprovadas: groups.approved.length,
+  };
+  const stage = pickOverviewStage({ counts, clicked, stored });
+  const pick = (next: OverviewStage) => {
+    setClicked(next);
+    storeStage(next);
+  };
 
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-center gap-3">
         <label className="relative block min-w-0 flex-[1_1_320px]">
           <span className="sr-only">Buscar cotação</span>
-          <Search className="pointer-events-none absolute left-3.5 top-3.5 h-4 w-4 text-portal-ink-2" aria-hidden="true" />
+          <Search
+            className="pointer-events-none absolute left-3.5 top-3.5 h-4 w-4 text-portal-ink-2"
+            aria-hidden="true"
+          />
           <input
             type="search"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Nº da cotação, pedido, produto ou exportador"
+            placeholder={
+              narrow
+                ? 'Buscar cotação ou pedido'
+                : 'Nº da cotação, pedido, produto ou exportador'
+            }
             className="h-11 w-full rounded-[10px] border border-input bg-card pl-10 pr-3.5 text-sm text-foreground placeholder:text-portal-ink-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           />
         </label>
@@ -795,70 +1186,121 @@ export function OverviewTab({
         <FiltersButton modal={modal} onModal={setModal} />
       </div>
 
+      <StageChips
+        active={stage}
+        counts={counts}
+        ready={readyCount(groups.waiting, notices.minProposals)}
+        onPick={pick}
+      />
+
       <div className="grid grid-cols-1 items-start gap-5 xl:grid-cols-[minmax(0,1fr)_380px]">
         <div className="flex min-w-0 flex-col gap-5">
           {missing.map((q) => (
-            <MissingDataBanner key={q.id} q={q} onSave={(value) => saveImporter(q.id, value)} />
+            <MissingDataBanner
+              key={q.id}
+              q={q}
+              onSave={(value) => saveImporter(q.id, value)}
+            />
           ))}
 
-          <Section
-            id="visao-geral-aprovacao"
-            title={`${groups.deciding.length} ${groups.deciding.length === 1 ? 'aguarda' : 'aguardam'} a sua aprovação`}
-            count={groups.deciding.length}
-            empty={filtering ? 'Nenhuma cotação neste filtro aguarda a sua aprovação.' : 'Nenhuma cotação esperando a sua escolha.'}
-            more={
-              decisionGroups.length > OVERVIEW_ROWS
-                ? { href: '/portal/cotacoes?tab=funil', label: `Ver as ${groups.deciding.length} cotações` }
-                : null
-            }
+          <div
+            id={STAGE_PANEL}
+            role="tabpanel"
+            aria-labelledby={`etapa-${stage}`}
+            className="min-w-0"
           >
-            {shownDecisions.map((g) => (
-              <DecisionGroup key={g.key} group={g} reviews={reviews} today={today} />
-            ))}
-          </Section>
+            {stage === 'aprovar' && (
+              <Section
+                id="visao-geral-aprovacao"
+                title={`${groups.deciding.length} ${groups.deciding.length === 1 ? 'aguarda' : 'aguardam'} a sua aprovação`}
+                count={groups.deciding.length}
+                empty={
+                  filtering
+                    ? 'Nenhuma cotação neste filtro aguarda a sua aprovação.'
+                    : 'Nenhuma cotação esperando a sua escolha.'
+                }
+                more={
+                  decisionGroups.length > OVERVIEW_ROWS
+                    ? {
+                        href: '/portal/cotacoes?tab=funil',
+                        label: `Ver as ${groups.deciding.length} cotações`,
+                      }
+                    : null
+                }
+              >
+                {shownDecisions.map((g) => (
+                  <DecisionGroup
+                    key={g.key}
+                    group={g}
+                    reviews={reviews}
+                    today={today}
+                  />
+                ))}
+              </Section>
+            )}
 
-          <Section
-            id="visao-geral-propostas"
-            title={`${groups.waiting.length} ${groups.waiting.length === 1 ? 'aguarda' : 'aguardam'} propostas`}
-            count={groups.waiting.length}
-            empty="Nenhuma cotação esperando os agentes."
-            aside={
-              <a href={`#${NOTICES_ANCHOR}`} className="inline-flex min-h-11 items-center text-sm font-semibold text-brand-indigo underline underline-offset-4 hover:no-underline">
-                Configurar avisos
-              </a>
-            }
-            more={
-              groups.waiting.length > OVERVIEW_ROWS
-                ? { href: '/portal/cotacoes?tab=funil', label: `Ver as ${groups.waiting.length} cotações` }
-                : null
-            }
-          >
-            {groups.waiting.slice(0, OVERVIEW_ROWS).map((q) => (
-              <WaitingRow key={q.id} q={q} minProposals={notices.minProposals} />
-            ))}
-          </Section>
+            {stage === 'cotando' && (
+              <Section
+                id="visao-geral-propostas"
+                title={`${groups.waiting.length} ${groups.waiting.length === 1 ? 'aguarda' : 'aguardam'} propostas`}
+                count={groups.waiting.length}
+                empty="Nenhuma cotação esperando os agentes."
+                aside={
+                  <a
+                    href={`#${NOTICES_ANCHOR}`}
+                    className="inline-flex min-h-11 items-center text-sm font-semibold text-brand-indigo underline underline-offset-4 hover:no-underline"
+                  >
+                    Configurar avisos
+                  </a>
+                }
+                more={
+                  groups.waiting.length > OVERVIEW_ROWS
+                    ? {
+                        href: '/portal/cotacoes?tab=funil',
+                        label: `Ver as ${groups.waiting.length} cotações`,
+                      }
+                    : null
+                }
+              >
+                {groups.waiting.slice(0, OVERVIEW_ROWS).map((q) => (
+                  <WaitingRow
+                    key={q.id}
+                    q={q}
+                    minProposals={notices.minProposals}
+                  />
+                ))}
+              </Section>
+            )}
 
-          <Section
-            id="visao-geral-aprovadas"
-            title={`${groups.approved.length} ${groups.approved.length === 1 ? 'aprovada' : 'aprovadas'} nos últimos 30 dias`}
-            count={groups.approved.length}
-            empty="Nenhuma aprovação nos últimos 30 dias."
-            more={
-              groups.approved.length > OVERVIEW_ROWS
-                ? { href: '/portal/cotacoes?tab=aprovadas', label: `Ver as ${groups.approved.length} aprovadas` }
-                : null
-            }
-          >
-            {groups.approved.slice(0, OVERVIEW_ROWS).map((q) => (
-              <ApprovedRow
-                key={q.id}
-                q={q}
-                shipment={shipmentOf(q)}
-                overlayProposalId={reviews[q.id]?.approvedProposalId ?? null}
-                today={today}
-              />
-            ))}
-          </Section>
+            {stage === 'aprovadas' && (
+              <Section
+                id="visao-geral-aprovadas"
+                title={`${groups.approved.length} ${groups.approved.length === 1 ? 'aprovada' : 'aprovadas'} nos últimos 30 dias`}
+                count={groups.approved.length}
+                empty="Nenhuma aprovação nos últimos 30 dias."
+                more={
+                  groups.approved.length > OVERVIEW_ROWS
+                    ? {
+                        href: '/portal/cotacoes?tab=aprovadas',
+                        label: `Ver as ${groups.approved.length} aprovadas`,
+                      }
+                    : null
+                }
+              >
+                {groups.approved.slice(0, OVERVIEW_ROWS).map((q) => (
+                  <ApprovedRow
+                    key={q.id}
+                    q={q}
+                    shipment={shipmentOf(q)}
+                    overlayProposalId={
+                      reviews[q.id]?.approvedProposalId ?? null
+                    }
+                    today={today}
+                  />
+                ))}
+              </Section>
+            )}
+          </div>
         </div>
 
         <aside className="min-w-0">

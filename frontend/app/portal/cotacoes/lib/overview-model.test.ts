@@ -16,6 +16,8 @@ import {
   matchesOverviewSearch,
   overviewTotal,
   parseQuotationNotices,
+  pickOverviewStage,
+  readyCount,
   readyToCompare,
   scenariosValidity,
   resolveCotacoesTab,
@@ -260,4 +262,26 @@ test('cabeçalho dos cenários: a validade que vence primeiro, no plural', () =>
   assert.deepEqual(scenariosValidity(['2026-12-27', '2026-12-09'], TODAY), { label: 'Vence amanhã', urgent: true });
   assert.deepEqual(scenariosValidity(['2026-12-27', null], TODAY), { label: 'Válida até 27/12', urgent: false });
   assert.equal(scenariosValidity([null, undefined], TODAY), null);
+});
+
+test('chip padrão: Para aprovar; sem nada para aprovar, o primeiro com item', () => {
+  const counts = (cotando: number, aprovar: number, aprovadas: number) => ({ cotando, aprovar, aprovadas });
+  assert.equal(pickOverviewStage({ counts: counts(4, 6, 9) }), 'aprovar');
+  assert.equal(pickOverviewStage({ counts: counts(4, 0, 9) }), 'cotando');
+  assert.equal(pickOverviewStage({ counts: counts(0, 0, 9) }), 'aprovadas');
+  assert.equal(pickOverviewStage({ counts: counts(0, 0, 0) }), 'aprovar');
+});
+
+test('chip guardado vale se tiver item; o clicado nesta visita vale sempre', () => {
+  const counts = { cotando: 4, aprovar: 6, aprovadas: 0 };
+  assert.equal(pickOverviewStage({ counts, stored: 'cotando' }), 'cotando');
+  assert.equal(pickOverviewStage({ counts, stored: 'aprovadas' }), 'aprovar');
+  assert.equal(pickOverviewStage({ counts, stored: 'lixo' }), 'aprovar');
+  assert.equal(pickOverviewStage({ counts, stored: 'cotando', clicked: 'aprovadas' }), 'aprovadas');
+});
+
+test('prontas para comparar: o mesmo limite do aviso', () => {
+  const q = (...prices: number[]) => ({ proposals: prices.map((total_brl) => ({ total_brl })) });
+  assert.equal(readyCount([q(100, 200), q(100), q(100, 0), q(1, 2, 3)], 2), 2);
+  assert.equal(readyCount([q(100, 200), q(1, 2, 3)], 3), 1);
 });

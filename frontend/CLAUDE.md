@@ -2689,14 +2689,24 @@ exceto os cenários, que ficam numa faixa como no desenho); linha em três colun
 (identidade | recomendada e preço 19px | validade e ação). Cabeçalho da PÁGINA
 (todas as abas): título, "N cotações no total.", "Atualizar" (contorno) e
 "Solicitar nova cotação" (o único laranja cheio); as ações das linhas são
-`BTN_SOFT` (contorno laranja, placa clara). **Inter + Space Grotesk só aqui**
-(`quote-home-font.ts` + `.quote-home` no `globals.css`); o resto do portal
-segue Source Sans e New Black. Apoio em cinza `portal-ink-2` (token novo:
+`BTN_SOFT` (contorno laranja, placa clara). **Fontes do portal** (Source Sans
+no texto, New Black nos títulos via `.qh-title`): o desenho usa Inter e Space
+Grotesk, mas a fonte não pode mudar quando o cliente troca de aba. Abaixo de
+480px a busca diz "Buscar cotação ou pedido". Apoio em cinza `portal-ink-2` (token novo:
 `portal-neutral` é lilás). O filtro de empresa mora na página porque o total o
 segue. Busca acha também produto e exportador; "Filtros" = modal
 (`matchesModal`). Barra de "agentes responderam" = `answeredRatio` (sem
 convidados, sem barra); validade no cabeçalho dos cenários =
 `scenariosValidity`. Nada disso mudou quais cotações aparecem em cada seção.
+**Chips de etapa** (abaixo da busca, `role="tablist"`): Em cotação · Para
+aprovar · Aprovadas · 30 dias escolhem QUAL seção a coluna principal mostra, uma
+por vez. Faixa do CNPJ e Avisos ficam sempre. Números = tamanho das seções, já
+filtradas por empresa, busca e modal; "N prontas para comparar" = `readyCount`
+(o limite do aviso). Chip ativo: `pickOverviewStage` (testado): clicado nesta
+visita > guardado no navegador, SE a seção tiver item > "Para aprovar" com item
+> primeiro com item > "Para aprovar". Guardado em
+`OVERVIEW_STAGE_STORAGE_KEY`, com try/catch. No celular a fileira rola dentro
+dela mesma.
 
 Regras em `lib/overview-model.ts`; o componente (`components/overview-tab.tsx`)
 só desenha. Tudo sobre os baldes JÁ realocados pela V2 (`relocateBucketsV2`, o

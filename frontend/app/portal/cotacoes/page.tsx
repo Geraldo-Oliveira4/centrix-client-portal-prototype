@@ -10,7 +10,6 @@ import { FunnelTab } from './components/funnel-tab';
 import { OverviewTab } from './components/overview-tab';
 import { OVERVIEW_TAB, overviewTotal, resolveCotacoesTab } from './lib/overview-model';
 import { BTN_OUTLINE } from './components/overview-tab';
-import { quoteHomeFontClass } from './quote-home-font';
 import { useMyShipments } from '@/hooks/use-portal-shipments';
 import { useDemoValue } from '../_shared/demo/use-demo-store';
 import {
@@ -85,7 +84,7 @@ function PortalCotacoesContent() {
   };
   return (
     <div className="space-y-5">
-      <header className={`${quoteHomeFontClass} flex flex-wrap items-start justify-between gap-4`}>
+      <header className="flex flex-wrap items-start justify-between gap-4">
         <div className="flex flex-col gap-1.5">
           <h1 className="qh-title text-[30px] leading-tight text-foreground">Minhas Cotações</h1>
           <p className="text-sm tabular-nums text-portal-ink-2">
@@ -126,7 +125,7 @@ function PortalCotacoesContent() {
             </span>
           </TabsTrigger>
         </TabsList>
-        <TabsContent value={OVERVIEW_TAB} className={quoteHomeFontClass}>
+        <TabsContent value={OVERVIEW_TAB}>
           <OverviewTab
             data={data}
             approved={approved}
