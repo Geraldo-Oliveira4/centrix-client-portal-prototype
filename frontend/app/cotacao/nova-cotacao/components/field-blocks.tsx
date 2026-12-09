@@ -10,8 +10,9 @@
 // client to the field.
 
 import { createContext, useContext, useEffect, useRef, useState } from 'react';
-import { AlertCircle, CheckCircle2 } from 'lucide-react';
+import { AlertCircle, CheckCircle2, FileCheck2, Lightbulb } from 'lucide-react';
 
+import { Button } from '@/components/ui';
 import { cn } from '@/lib/utils';
 import type { Hardblock } from '@/app/portal/_shared/demo/quotation-hardblocks';
 
@@ -25,6 +26,15 @@ export function fieldAnchor(field: string): string {
 const FieldBlocksContext = createContext<Map<string, Hardblock> | null>(null);
 
 export const FieldBlocksProvider = FieldBlocksContext.Provider;
+
+/**
+ * Portal stepped flow: field -> "still holds what the document reading put
+ * there". `null` (the analyst screen, the portal without a reading) renders
+ * no mark anywhere.
+ */
+const FieldReadContext = createContext<Map<string, boolean> | null>(null);
+
+export const FieldReadProvider = FieldReadContext.Provider;
 
 /**
  * Scrolls to a field, focuses its first control and flashes a ring around it.
@@ -69,8 +79,18 @@ export function goToField(field: string): void {
  */
 export function FieldBlockHint({ field }: { field: string }) {
   const blocks = useContext(FieldBlocksContext);
+  const read = useContext(FieldReadContext);
   const block = blocks?.get(field);
-  if (!block) return null;
+  if (!block) {
+    // Discreet on purpose: the client only has to check it, not act on it.
+    if (!read?.get(field)) return null;
+    return (
+      <p className="portal-small flex items-center gap-1 text-portal-neutral">
+        <FileCheck2 aria-hidden="true" className="h-4 w-4 shrink-0" />
+        lido do documento
+      </p>
+    );
+  }
   return (
     <p className="portal-small flex items-start gap-1.5 text-portal-neutral">
       <span
@@ -95,10 +115,14 @@ export function FieldBlocksSummary({
   blocks,
   countLabel,
   readyLabel,
+  purpose = 'para enviar à Freitas',
+  hint = 'O envio libera quando todos estiverem preenchidos. Clique num item para ir ao campo; o motivo está embaixo de cada um.',
 }: {
   blocks: Hardblock[];
   countLabel: string;
   readyLabel: string;
+  purpose?: string;
+  hint?: string;
 }) {
   if (blocks.length === 0) {
     return (
@@ -128,12 +152,9 @@ export function FieldBlocksSummary({
             className="portal-body font-medium text-portal-warning-ink"
             aria-live="polite"
           >
-            {countLabel} para enviar à Freitas
+            {countLabel} {purpose}
           </p>
-          <p className="portal-small text-foreground/80">
-            O envio libera quando todos estiverem preenchidos. Clique num item
-            para ir ao campo; o motivo está embaixo de cada um.
-          </p>
+          <p className="portal-small text-foreground/80">{hint}</p>
           <ul className="flex flex-wrap gap-2">
             {blocks.map((block) => (
               <li key={block.item}>
@@ -211,10 +232,17 @@ export function FieldCollapse({
 }
 
 /** The reason next to a disabled submit: "Faltam 3 itens · ver lista". */
-export function SubmitBlockedNote({ countLabel }: { countLabel: string }) {
+export function SubmitBlockedNote({
+  countLabel,
+  text,
+}: {
+  countLabel: string;
+  /** Replaces "Faltam N itens" (portal stepped flow). */
+  text?: string;
+}) {
   return (
     <p className="portal-small text-portal-neutral">
-      {countLabel} ·{' '}
+      {text ?? countLabel} ·{' '}
       <a
         href={`#${FIELD_BLOCKS_SUMMARY_ID}`}
         onClick={(event) => {
@@ -228,5 +256,67 @@ export function SubmitBlockedNote({ countLabel }: { countLabel: string }) {
         ver lista
       </a>
     </p>
+  );
+}
+
+/**
+ * Suggestions read from the free text, each with "Usar" and "Ignorar".
+ * Nothing is applied until the click: a wrong guess filled silently would be
+ * worse than the empty field it meant to fill.
+ */
+export function ObservationSuggestions<
+  T extends { id: string; question: string },
+>({
+  suggestions,
+  onUse,
+  onIgnore,
+}: {
+  suggestions: T[];
+  onUse: (suggestion: T) => void;
+  onIgnore: (suggestion: T) => void;
+}) {
+  return (
+    <div
+      role="status"
+      aria-live="polite"
+      className="flex flex-col gap-2 rounded-md border border-brand-indigo-800/30 bg-brand-indigo-100 p-2"
+    >
+      <p className="portal-small flex items-center gap-1 font-medium text-brand-indigo">
+        <Lightbulb aria-hidden="true" className="h-4 w-4 shrink-0" />
+        Isto tem campo próprio
+      </p>
+      <ul className="flex flex-col gap-2">
+        {suggestions.map((suggestion) => (
+          <li
+            key={suggestion.id}
+            className="flex flex-wrap items-center justify-between gap-2"
+          >
+            <span className="portal-small min-w-0 text-foreground">
+              {suggestion.question}
+            </span>
+            <span className="flex shrink-0 gap-1">
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                className="min-h-9"
+                onClick={() => onUse(suggestion)}
+              >
+                Usar
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant="ghost"
+                className="min-h-9"
+                onClick={() => onIgnore(suggestion)}
+              >
+                Ignorar
+              </Button>
+            </span>
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }

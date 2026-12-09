@@ -1,0 +1,87 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+
+import { suggestFromParticularities } from './particularities-suggestions.ts';
+
+test('data com "receber" vira data de chegada exigida', () => {
+  const [s] = suggestFromParticularities('Precisamos receber a carga até 08/01/2027.');
+  assert.equal(s.field, 'data_limite_necessidade');
+  assert.equal(s.value, '2027-01-08');
+  assert.equal(s.question, 'Usar 08/01/2027 como data de chegada exigida?');
+});
+
+test('data com "chegada" também conta, e ano com dois dígitos vira 20xx', () => {
+  const [s] = suggestFromParticularities('Chegada no destino até 5/2/27, sem falta');
+  assert.equal(s.value, '2027-02-05');
+});
+
+test('data sem palavra de chegada na mesma frase não sugere', () => {
+  assert.deepEqual(
+    suggestFromParticularities('Pedido emitido em 02/12/2026. Receber no armazém 3.'),
+    [],
+  );
+});
+
+test('data impossível não sugere', () => {
+  assert.deepEqual(suggestFromParticularities('Receber até 31/02/2027'), []);
+});
+
+test('"não é perigosa" sugere carga perigosa: Não', () => {
+  const [s] = suggestFromParticularities('A carga não é perigosa');
+  assert.equal(s.field, 'carga_perigosa');
+  assert.equal(s.value, 'NAO');
+  assert.equal(s.question, 'Marcar carga perigosa: Não?');
+  assert.equal(suggestFromParticularities('nao e carga perigosa')[0]?.value, 'NAO');
+});
+
+test('dúvida sobre perigosa não sugere', () => {
+  assert.deepEqual(suggestFromParticularities('Não sabemos se é perigosa'), []);
+});
+
+test('"seguro próprio" sugere não contratar seguro', () => {
+  const [s] = suggestFromParticularities('Temos seguro próprio.');
+  assert.equal(s.field, 'insurance_required');
+  assert.equal(s.value, 'false');
+  assert.equal(s.question, 'Marcar seguro: não contratar?');
+});
+
+test('texto sem nada a sugerir devolve lista vazia', () => {
+  assert.deepEqual(
+    suggestFromParticularities('Embalagem em pallets de madeira tratada, empilhar no máximo dois.'),
+    [],
+  );
+  assert.deepEqual(suggestFromParticularities(''), []);
+  assert.deepEqual(suggestFromParticularities(undefined), []);
+});
+
+test('as três juntas, na ordem dos campos', () => {
+  const text =
+    'Precisamos receber até 08/01/2027. A carga não é perigosa. Temos seguro próprio.';
+  assert.deepEqual(
+    suggestFromParticularities(text).map((s) => s.field),
+    ['data_limite_necessidade', 'carga_perigosa', 'insurance_required'],
+  );
+});
+
+test('campo já marcado com o mesmo valor não sugere de novo', () => {
+  const text = 'Receber até 08/01/2027. Não é perigosa. Seguro próprio.';
+  const left = suggestFromParticularities(text, {
+    data_limite_necessidade: '2027-01-08',
+    carga_perigosa: 'NAO',
+  });
+  assert.deepEqual(left.map((s) => s.field), ['insurance_required']);
+});
+
+test('campo marcado com OUTRO valor ainda sugere', () => {
+  const [s] = suggestFromParticularities('Receber até 08/01/2027', {
+    data_limite_necessidade: '2027-01-20',
+  });
+  assert.equal(s.value, '2027-01-08');
+});
+
+test('ignorada não volta', () => {
+  const text = 'Não é perigosa. Temos seguro próprio.';
+  const all = suggestFromParticularities(text);
+  const left = suggestFromParticularities(text, {}, new Set([all[0].id]));
+  assert.deepEqual(left.map((s) => s.field), ['insurance_required']);
+});

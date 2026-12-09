@@ -39,6 +39,7 @@ import { defaultDeadlineDatetimeLocal, dnaInsuranceDefault, getFieldVisibility, 
 import type {
   CargaPerigosa,
   CreateEquipmentItem,
+  CreateQuotationPayload,
   CreateVolumeItem,
   Currency,
   Quotation,
@@ -59,6 +60,8 @@ import {
   FieldBlocksProvider,
   FieldBlocksSummary,
   FieldCollapse,
+  FieldReadProvider,
+  ObservationSuggestions,
   SubmitBlockedNote,
   fieldAnchor,
 } from './field-blocks';
@@ -220,6 +223,44 @@ interface ManualFormProps {
    * insurance) move below the cards. The analyst screen passes nothing.
    */
   multiCargo?: boolean;
+  /**
+   * Portal stepped flow: the response deadline is asked in a later step, so the
+   * field leaves this form. Its value stays in the form state (default +2 days)
+   * and the caller overrides it. The analyst screen passes nothing.
+   */
+  hideDesiredDeadline?: boolean;
+  /**
+   * Portal: what the document reading filled, by field. A field whose current
+   * value still equals the read one wears a discreet "lido do documento" mark;
+   * once the client changes it, the mark goes. The analyst passes nothing.
+   */
+  documentValues?: Record<string, string | string[]>;
+  /**
+   * Portal: suggestions from the free text (labelled "Particularidades" when
+   * present) for fields that have their own control. Shown under the box with
+   * "Usar" / "Ignorar"; nothing is applied without the click.
+   */
+  observationSuggestions?: (
+    text: string,
+    current: Partial<ManualFormValues>,
+    ignored: ReadonlySet<string>,
+  ) => ObservationSuggestion[];
+  /** Portal stepped flow: the hardblock copy speaks of the step, not of sending. */
+  blockedCopy?: {
+    /** "para seguir" in "Faltam 3 itens para seguir". */
+    purpose: string;
+    hint: string;
+    ready: string;
+    /** Next to the disabled button: "Complete os 3 itens acima para continuar". */
+    note: (count: number) => string;
+  };
+}
+
+export interface ObservationSuggestion {
+  id: string;
+  field: 'data_limite_necessidade' | 'carga_perigosa' | 'insurance_required';
+  value: string;
+  question: string;
 }
 
 export type ManualFormHelpField =
@@ -233,7 +274,103 @@ export type ManualFormHelpField =
   | 'ncm'
   | 'temperatura_min';
 
-export function ManualForm({ clientId, onQuotationCreated, disabled, clientDna, attachmentFiles, onAttachmentFilesChange, createFn = createQuotation, exporterSection, exporterId, initialValues, draft, submitLabel, hardblocks, clientFacing, helpTips, onValuesChange, multiCargo }: ManualFormProps) {
+export interface ManualPayloadContext {
+  clientId: string | null;
+  exporterId?: string | null;
+  /** Names of the files that go with the quotation (`files`). */
+  attachmentNames?: string[];
+  /** Hardblock mode: the incoterm requires the final delivery address. */
+  deliveryAddressApplies?: boolean;
+}
+
+/**
+ * The create payload for a form snapshot. Extracted from the submit so the
+ * portal's stepped flow (which reviews the snapshot before creating it) sends
+ * EXACTLY what this form sends: one builder, two callers.
+ */
+export function buildManualQuotationPayload(
+  draft: ManualFormDraft,
+  ctx: ManualPayloadContext,
+): CreateQuotationPayload {
+  const values = draft.values;
+  const flags = draft.flags ?? {};
+  const extras = draft.cargos ?? [];
+  const allVolumes = [...draft.volumes, ...extras.flatMap((cargo) => cargo.volumes)];
+  return {
+    source: 'manual',
+    client_id: ctx.clientId ?? undefined,
+    exporter_id: ctx.exporterId || undefined,
+    tipo_cotacao: values.tipo_cotacao as TipoCotacao | undefined,
+    data_cotacao: values.data_cotacao || undefined,
+    service_type: values.service_type as ServiceType | undefined,
+    modal: values.modal as QuotationModal | undefined,
+    tipo_embarque: values.tipo_embarque as TipoEmbarque | undefined,
+    origin: flags.agenteDefineLocalColeta ? undefined : (values.origin || undefined),
+    porto_embarque: values.porto_embarque || undefined,
+    porto_destino: values.porto_destino?.length ? values.porto_destino : undefined,
+    aeroporto_embarque: values.aeroporto_embarque || undefined,
+    aeroporto_destino: values.aeroporto_destino?.length ? values.aeroporto_destino : undefined,
+    incluir_entrega_destino_final: parseBool(values.incluir_entrega_destino_final),
+    endereco_entrega_final:
+      values.incluir_entrega_destino_final === 'true' || ctx.deliveryAddressApplies
+        ? values.endereco_entrega_final || undefined
+        : undefined,
+    incoterm: values.incoterm || undefined,
+    ptax_negociada: values.ptax_negociada || undefined,
+    price_or_performance: (values.price_or_performance || undefined) as PriceOrPerformance | undefined,
+    // Several cargos: today's backend has ONE product field, so it gets a
+    // composed label ("Peças + 2 outras cargas") that every later screen
+    // reads as is. The full list goes to the observations below and to the
+    // review snapshot; the target payload is docs/spec-cotacao-multiplas-cargas.md.
+    product: extras.length
+      ? combinedProductLabel([values.product ?? '', ...extras.map((cargo) => cargo.product)])
+      : values.product || undefined,
+    ncm: values.ncm || undefined,
+    carga_perigosa: values.carga_perigosa as CargaPerigosa | undefined,
+    un_number: values.un_number || undefined,
+    imo_class: values.imo_class || undefined,
+    stackability: parseBool(values.stackability),
+    carga_tombavel: parseBool(values.carga_tombavel),
+    temperatura_min: values.temperatura_min ? parseFloat(values.temperatura_min) : undefined,
+    temperatura_max: values.temperatura_max ? parseFloat(values.temperatura_max) : undefined,
+    desired_deadline: values.desired_deadline ? new Date(values.desired_deadline).toISOString() : undefined,
+    data_prontidao: values.data_prontidao || undefined,
+    data_limite_necessidade: values.data_limite_necessidade || undefined,
+    declared_value: values.declared_value ? parseBrNumber(values.declared_value) : undefined,
+    declared_value_currency: values.declared_value_currency as Currency | undefined,
+    insurance_required: parseBool(values.insurance_required),
+    agente_define_local_coleta: flags.agenteDefineLocalColeta || undefined,
+    agente_define_porto_embarque: flags.agenteDefinePortoEmbarque || undefined,
+    agente_define_porto_destino: flags.agenteDefinePortoDestino || undefined,
+    agente_define_aeroporto_embarque: flags.agenteDefineAeroportoEmbarque || undefined,
+    agente_define_aeroporto_destino: flags.agenteDefineAeroportoDestino || undefined,
+    destination_yard: values.destination_yard || undefined,
+    client_reference: values.client_reference || undefined,
+    observations: extras.length
+      ? [values.observations?.trim(), `Cargas adicionais:\n${extraCargoLines(extras).join('\n')}`].filter(Boolean).join('\n\n')
+      : values.observations || undefined,
+    equipments: draft.equipments.length > 0 ? draft.equipments : undefined,
+    volumes: allVolumes.length > 0 ? allVolumes : undefined,
+    files: ctx.attachmentNames?.length ? ctx.attachmentNames : undefined,
+  };
+}
+
+/** Sends each attachment to its presigned URL, matched by file name. */
+export async function uploadManualAttachments(
+  uploadUrls: { filename: string; upload_url: string }[] | undefined,
+  files: File[] | undefined,
+): Promise<void> {
+  if (!files?.length || !uploadUrls?.length) return;
+  await Promise.all(
+    uploadUrls.map(async (info) => {
+      const file = files.find((f) => f.name === info.filename);
+      if (!file) return;
+      await uploadFileToS3(info.upload_url, file);
+    }),
+  );
+}
+
+export function ManualForm({ clientId, onQuotationCreated, disabled, clientDna, attachmentFiles, onAttachmentFilesChange, createFn = createQuotation, exporterSection, exporterId, initialValues, draft, submitLabel, hardblocks, clientFacing, helpTips, onValuesChange, multiCargo, hideDesiredDeadline, documentValues, observationSuggestions, blockedCopy }: ManualFormProps) {
   // O rotulo com o "?" ao lado. Botao FORA do <label>: dentro dele, o clique
   // no "?" tambem focaria o campo.
   const withTip = (field: ManualFormHelpField, label: string, node: React.ReactNode) =>
@@ -270,6 +407,7 @@ export function ManualForm({ clientId, onQuotationCreated, disabled, clientDna, 
   // "Sim" to dangerous goods before a classification is chosen — a state the
   // `carga_perigosa` enum cannot hold. Only the hardblock mode asks it.
   const [cargaPerigosaDeclarada, setCargaPerigosaDeclarada] = useState(draft?.initial.flags?.cargaPerigosaDeclarada ?? false);
+  const [ignoredSuggestions, setIgnoredSuggestions] = useState<ReadonlySet<string>>(() => new Set());
 
   const form = useForm<ManualFormValues>({
     resolver: zodResolver(hardblocks ? hardblockFormSchema : manualFormSchema),
@@ -443,10 +581,39 @@ export function ManualForm({ clientId, onQuotationCreated, disabled, clientDna, 
 
   // Re-evaluated on every render, and `watch()` re-renders on every change:
   // switching the incoterm revalidates without anyone asking.
-  const report = hardblocks ? hardblocks(draftSnapshot(form.watch())) : null;
+  const watched = form.watch();
+  const report = hardblocks ? hardblocks(draftSnapshot(watched)) : null;
+  // Fields that still hold exactly what the document reading put there.
+  const readMap = documentValues
+    ? new Map(
+        Object.entries(documentValues).map(([field, value]) => [
+          field,
+          JSON.stringify(watched[field as keyof ManualFormValues] ?? '') === JSON.stringify(value),
+        ]),
+      )
+    : null;
+  const suggestions = observationSuggestions
+    ? observationSuggestions(watched.observations ?? '', watched, ignoredSuggestions)
+    : [];
+  const applySuggestion = (suggestion: ObservationSuggestion) => {
+    if (suggestion.field === 'carga_perigosa') {
+      // Same effect as answering "Não" in the dangerous-goods select.
+      setCargaPerigosaDeclarada(false);
+      form.setValue('carga_perigosa', 'NAO', { shouldDirty: true });
+      form.setValue('un_number', '');
+      form.setValue('imo_class', '');
+      return;
+    }
+    if (suggestion.field === 'insurance_required') {
+      form.setValue('insurance_required', suggestion.value as ManualFormValues['insurance_required'], { shouldDirty: true });
+      return;
+    }
+    form.setValue('data_limite_necessidade', suggestion.value, { shouldDirty: true });
+  };
   const blocked = (report?.blocks.length ?? 0) > 0;
   const blockMap = new Map((report?.blocks ?? []).map((block) => [block.field, block]));
   const countLabel = report ? (report.blocks.length === 1 ? 'Falta 1 item' : `Faltam ${report.blocks.length} itens`) : '';
+  const blockedNote = blockedCopy ? blockedCopy.note(report?.blocks.length ?? 0) : undefined;
   const Reveal = report ? FieldCollapse : PlainReveal;
   const dangerousAnswer =
     watchCargaPerigosa === 'NAO' ? 'nao' : cargaPerigosaActive || cargaPerigosaDeclarada ? 'sim' : '';
@@ -461,73 +628,17 @@ export function ManualForm({ clientId, onQuotationCreated, disabled, clientDna, 
     }
     setIsSubmitting(true);
 
-    const result = await createFn({
-      source: 'manual',
-      client_id: clientId ?? undefined,
-      exporter_id: exporterId || undefined,
-      tipo_cotacao: values.tipo_cotacao as TipoCotacao | undefined,
-      data_cotacao: values.data_cotacao || undefined,
-      service_type: values.service_type as ServiceType | undefined,
-      modal: values.modal as QuotationModal | undefined,
-      tipo_embarque: values.tipo_embarque as TipoEmbarque | undefined,
-      origin: agenteDefineLocalColeta ? undefined : (values.origin || undefined),
-      porto_embarque: values.porto_embarque || undefined,
-      porto_destino: values.porto_destino?.length ? values.porto_destino : undefined,
-      aeroporto_embarque: values.aeroporto_embarque || undefined,
-      aeroporto_destino: values.aeroporto_destino?.length ? values.aeroporto_destino : undefined,
-      incluir_entrega_destino_final: parseBool(values.incluir_entrega_destino_final),
-      endereco_entrega_final:
-        values.incluir_entrega_destino_final === 'true' || report?.applies.deliveryAddress
-          ? values.endereco_entrega_final || undefined
-          : undefined,
-      incoterm: values.incoterm || undefined,
-      ptax_negociada: values.ptax_negociada || undefined,
-      price_or_performance: (values.price_or_performance || undefined) as PriceOrPerformance | undefined,
-      // Several cargos: today's backend has ONE product field, so it gets a
-      // composed label ("Peças + 2 outras cargas") that every later screen
-      // reads as is. The full list goes to the observations below and to the
-      // review snapshot; the target payload is docs/spec-cotacao-multiplas-cargas.md.
-      product: extras.length
-        ? combinedProductLabel([values.product ?? '', ...extras.map((cargo) => cargo.product)])
-        : values.product || undefined,
-      ncm: values.ncm || undefined,
-      carga_perigosa: values.carga_perigosa as CargaPerigosa | undefined,
-      un_number: values.un_number || undefined,
-      imo_class: values.imo_class || undefined,
-      stackability: parseBool(values.stackability),
-      carga_tombavel: parseBool(values.carga_tombavel),
-      temperatura_min: values.temperatura_min ? parseFloat(values.temperatura_min) : undefined,
-      temperatura_max: values.temperatura_max ? parseFloat(values.temperatura_max) : undefined,
-      desired_deadline: values.desired_deadline ? new Date(values.desired_deadline).toISOString() : undefined,
-      data_prontidao: values.data_prontidao || undefined,
-      data_limite_necessidade: values.data_limite_necessidade || undefined,
-      declared_value: values.declared_value ? parseBrNumber(values.declared_value) : undefined,
-      declared_value_currency: values.declared_value_currency as Currency | undefined,
-      insurance_required: parseBool(values.insurance_required),
-      agente_define_local_coleta: agenteDefineLocalColeta || undefined,
-      agente_define_porto_embarque: agenteDefinePortoEmbarque || undefined,
-      agente_define_porto_destino: agenteDefinePortoDestino || undefined,
-      agente_define_aeroporto_embarque: agenteDefineAeroportoEmbarque || undefined,
-      agente_define_aeroporto_destino: agenteDefineAeroportoDestino || undefined,
-      destination_yard: values.destination_yard || undefined,
-      client_reference: values.client_reference || undefined,
-      observations: extras.length
-        ? [values.observations?.trim(), `Cargas adicionais:\n${extraCargoLines(extras).join('\n')}`].filter(Boolean).join('\n\n')
-        : values.observations || undefined,
-      equipments: equipments.length > 0 ? equipments : undefined,
-      volumes: allVolumes.length > 0 ? allVolumes : undefined,
-      files: attachmentFiles?.length ? attachmentFiles.map((f) => f.name) : undefined,
-    });
+    const result = await createFn(
+      buildManualQuotationPayload(draftSnapshot(values), {
+        clientId,
+        exporterId,
+        attachmentNames: attachmentFiles?.map((f) => f.name),
+        deliveryAddressApplies: report?.applies.deliveryAddress,
+      }),
+    );
 
     if (result?.quotation) {
-      if (attachmentFiles?.length && result.upload_urls?.length) {
-        const uploads = result.upload_urls.map(async (info) => {
-          const file = attachmentFiles.find((f) => f.name === info.filename);
-          if (!file) return;
-          await uploadFileToS3(info.upload_url, file);
-        });
-        await Promise.all(uploads);
-      }
+      await uploadManualAttachments(result.upload_urls, attachmentFiles);
       setIsSubmitting(false);
       onQuotationCreated(result.quotation, draftSnapshot(values));
     } else {
@@ -876,7 +987,7 @@ export function ManualForm({ clientId, onQuotationCreated, disabled, clientDna, 
       control={form.control}
       name="insurance_required"
       render={({ field }) => (
-        <FormItem>
+        <FormItem id={fieldAnchor('insurance_required')}>
           <FormLabel>Seguro Obrigatório</FormLabel>
           <Select onValueChange={field.onChange} value={field.value}>
             <FormControl>
@@ -890,6 +1001,7 @@ export function ManualForm({ clientId, onQuotationCreated, disabled, clientDna, 
             </SelectContent>
           </Select>
           <FormMessage />
+          <FieldBlockHint field="insurance_required" />
         </FormItem>
       )}
     />
@@ -898,6 +1010,7 @@ export function ManualForm({ clientId, onQuotationCreated, disabled, clientDna, 
   return (
     <Form {...form}>
       <FieldBlocksProvider value={report ? blockMap : null}>
+      <FieldReadProvider value={readMap}>
       <form onSubmit={form.handleSubmit(handleSubmit)} className="flex flex-col gap-5">
         {draft?.onAssist && <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border bg-muted/20 p-4"><div><p className="text-sm font-medium">Já tem os dados em um e-mail ou documento?</p><p className="text-xs text-muted-foreground">Use a IA para ajudar a preencher e confira as sugestões antes de aplicar.</p></div><Button type="button" variant="outline" onClick={() => draft.onAssist?.(draftSnapshot(form.getValues()))}>Preencher com IA</Button></div>}
 
@@ -905,7 +1018,9 @@ export function ManualForm({ clientId, onQuotationCreated, disabled, clientDna, 
           <FieldBlocksSummary
             blocks={report.blocks}
             countLabel={countLabel}
-            readyLabel="Tudo pronto: os itens obrigatórios estão preenchidos."
+            readyLabel={blockedCopy?.ready ?? 'Tudo pronto: os itens obrigatórios estão preenchidos.'}
+            purpose={blockedCopy?.purpose}
+            hint={blockedCopy?.hint}
           />
         )}
 
@@ -1050,6 +1165,7 @@ export function ManualForm({ clientId, onQuotationCreated, disabled, clientDna, 
                         </SelectContent>
                       </Select>
                       <FormMessage />
+                      <FieldBlockHint field="tipo_embarque" />
                     </FormItem>
                   )}
                 />
@@ -1491,6 +1607,7 @@ export function ManualForm({ clientId, onQuotationCreated, disabled, clientDna, 
             subtitle="Prazos, condições e informações adicionais"
           >
             <div className="grid grid-cols-2 gap-3">
+              {!hideDesiredDeadline && (
               <FormField
                 control={form.control}
                 name="desired_deadline"
@@ -1504,17 +1621,19 @@ export function ManualForm({ clientId, onQuotationCreated, disabled, clientDna, 
                   </FormItem>
                 )}
               />
+              )}
 
               <FormField
                 control={form.control}
                 name="data_prontidao"
                 render={({ field }) => (
-                  <FormItem>
+                  <FormItem id={fieldAnchor('data_prontidao')}>
                     <FormLabel>Data de prontidão da carga</FormLabel>
                     <FormControl>
                       <Input type="date" {...field} />
                     </FormControl>
                     <FormMessage />
+                    <FieldBlockHint field="data_prontidao" />
                   </FormItem>
                 )}
               />
@@ -1523,12 +1642,13 @@ export function ManualForm({ clientId, onQuotationCreated, disabled, clientDna, 
                 control={form.control}
                 name="data_limite_necessidade"
                 render={({ field }) => (
-                  <FormItem className="col-span-2">
+                  <FormItem id={fieldAnchor('data_limite_necessidade')} className="col-span-2">
                     <FormLabel>{clientFacing ? 'Quando você precisa da carga no destino' : 'Data de chegada solicitada pelo cliente'}</FormLabel>
                     <FormControl>
                       <Input type="date" {...field} />
                     </FormControl>
                     <FormMessage />
+                    <FieldBlockHint field="data_limite_necessidade" />
                   </FormItem>
                 )}
               />
@@ -1568,8 +1688,8 @@ export function ManualForm({ clientId, onQuotationCreated, disabled, clientDna, 
                 control={form.control}
                 name="observations"
                 render={({ field }) => (
-                  <FormItem className="col-span-2">
-                    <FormLabel>Observações</FormLabel>
+                  <FormItem id={fieldAnchor('observations')} className="col-span-2">
+                    <FormLabel>{observationSuggestions ? 'Particularidades' : 'Observações'}</FormLabel>
                     <FormControl>
                       <Textarea
                         placeholder="Informações adicionais sobre a cotação..."
@@ -1579,6 +1699,16 @@ export function ManualForm({ clientId, onQuotationCreated, disabled, clientDna, 
                       />
                     </FormControl>
                     <FormMessage />
+                    <FieldBlockHint field="observations" />
+                    {suggestions.length > 0 && (
+                      <ObservationSuggestions
+                        suggestions={suggestions}
+                        onUse={applySuggestion}
+                        onIgnore={(suggestion) =>
+                          setIgnoredSuggestions((prev) => new Set(Array.from(prev).concat(suggestion.id)))
+                        }
+                      />
+                    )}
                   </FormItem>
                 )}
               />
@@ -1673,7 +1803,7 @@ export function ManualForm({ clientId, onQuotationCreated, disabled, clientDna, 
             </p>
           )}
           <div className="flex flex-wrap items-center justify-end gap-3">
-            {blocked && <SubmitBlockedNote countLabel={countLabel} />}
+            {blocked && <SubmitBlockedNote countLabel={countLabel} text={blockedNote} />}
             {draft?.onSaveTemplate && <Button type="button" variant="ghost" onClick={() => draft.onSaveTemplate?.(draftSnapshot(form.getValues()))}>Salvar como habitual</Button>}
             {draft && <Button type="button" variant="outline" onClick={() => draft.onSave(draftSnapshot(form.getValues()))}>Salvar rascunho</Button>}
             <Button
@@ -1685,6 +1815,7 @@ export function ManualForm({ clientId, onQuotationCreated, disabled, clientDna, 
           </div>
         </div>
       </form>
+      </FieldReadProvider>
       </FieldBlocksProvider>
 
       <EquipmentDialog

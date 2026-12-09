@@ -1491,6 +1491,45 @@ cliente precisa saber, e é o que uma segunda cor não diria.
   (`field-blocks.tsx`), carga perigosa como Sim/Não explícito e submit travado.
   Sem a prop, a tela do analista não muda.
 
+### Nova Cotação em quatro passos — checkout (09/12/2026)
+
+Com `cotacaoV2` ligada, `/portal/nova-cotacao` é um fluxo em passos
+(`nova-cotacao/components/stepped-quotation.tsx`): ① Documentos → ② Dados da
+carga → ③ Agentes e prazo → ④ Revisar e enviar. Com a flag desligada a tela
+única de antes não mudou. O fechamento direto não entrou.
+
+- **Regras de navegação em `_shared/demo/quotation-steps.ts`** (puro, testado):
+  a barra só leva para trás; "dados" não avança com hardblock; depois de chegar
+  ao ④, "Continuar" num passo anterior volta ao ④ (é o que faz o "Editar" ser
+  ida e volta); o envio com pendência devolve ao ② (`guardSubmit`) — o ④ nunca
+  mostra erro de dado.
+- **Uma lista de obrigatórios só**: o ② usa `evaluateHardblocks` +
+  `hardblocksWithCargos`, a mesma função de antes. O módulo de passos recebe só
+  a contagem.
+- **O ② é o `ManualForm` em modo `draft`** (que já existia): "Continuar" devolve
+  o snapshot sem criar nada; "Salvar rascunho" grava em
+  `centrix-proto-v2:nova-cotacao:rascunho` e o ① oferece "Continuar de onde
+  parei". O formulário fica montado (escondido) no ③ e ④ para não perder
+  volumes, cargas extras e anexos.
+- **A cotação só é criada no ④**, por `buildManualQuotationPayload` +
+  `uploadManualAttachments`, extraídos do submit do `ManualForm`: um builder,
+  dois chamadores. Não monte payload de cotação em outro lugar.
+- **Props novas do `ManualForm`, todas opcionais** (o analista não passa
+  nenhuma): `hideDesiredDeadline` (o prazo vai para o ③), `documentValues`
+  (marca "lido do documento" enquanto o valor for o lido), `observationSuggestions`
+  (rótulo vira "Particularidades" e aparecem "Usar"/"Ignorar") e `blockedCopy`
+  ("Faltam N itens para seguir", "Complete os N itens acima para continuar").
+- **Leitura de documentos é simulada** (`quotation-document-read.ts`): nome de
+  arquivo → campos fixos e fictícios, deixando pendências e três frases em
+  Particularidades de propósito.
+- **Sugestões de Particularidades** (`particularities-suggestions.ts`, puro,
+  testado) são HIPÓTESE para testar com o cliente: palavras-chave, conservadoras,
+  nunca preenchem sozinhas.
+- **Agentes do ③**: os ativos de `GET /portal/agents`, divididos por
+  `agent-route-history.ts` (ilustrativo, mesma semente `seededInt` da
+  Inteligência, chaveada por agente + rota). A escolha vai no snapshot da
+  revisão como `agentes_preferidos`; a revisão da Freitas ainda não a mostra.
+
 ### Novo embarque a partir do PO
 
 Quatro etapas: `draft` (não aparece na carteira), `awaiting_review`, `returned`,
