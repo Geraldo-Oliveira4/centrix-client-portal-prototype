@@ -122,20 +122,27 @@ export function groupOverview<Q extends Row>(input: {
 
 const digits = (v: string) => v.replace(/\D+/g, '');
 const fold = (v: string) => v.toLocaleLowerCase('pt-BR').replace(/[\s./_-]+/g, '');
+const plain = (v: string) => fold(v.normalize('NFD').replace(/[\u0300-\u036f]/g, ''));
 
 /**
- * "Buscar cotação": pelo número da cotação (COT-2026-0016, 0016, 16) ou do
- * pedido (PO-4596, 4596). Só números e letras contam; separador não.
+ * "Nº da cotação, pedido, produto ou exportador". Números acham pelo número da
+ * cotação (COT-2026-0016, 0016, 16) ou do pedido (PO-4596, 4596); texto acha
+ * também pelo produto e pelo exportador, sem caixa e sem acento. Só números e
+ * letras contam; separador não.
  */
 export function matchesOverviewSearch(
-  q: Pick<PortalQuotation, 'reference' | 'client_reference'>,
+  q: Pick<PortalQuotation, 'reference' | 'client_reference'> &
+    Partial<Pick<PortalQuotation, 'product' | 'exporter_name'>>,
   query: string,
 ): boolean {
   const term = query.trim();
   if (!term) return true;
   const fields = [q.reference, q.client_reference ?? ''];
-  // Com letra ("COT-2026-0016", "po4596"): trecho do texto, sem separador.
-  if (/[a-zà-ú]/i.test(term)) return fields.some((f) => fold(f).includes(fold(term)));
+  // Com letra ("COT-2026-0016", "po4596", "válvula", "alpha"): trecho do texto.
+  if (/[a-zà-ú]/i.test(term)) {
+    const words = [...fields, q.product ?? '', q.exporter_name ?? ''];
+    return words.some((f) => plain(f).includes(plain(term)));
+  }
   const n = digits(term);
   if (!n) return false;
   // Três dígitos ou mais: trecho do número. Menos que isso: o número curto da
@@ -145,6 +152,17 @@ export function matchesOverviewSearch(
     if (!d) return false;
     return n.length >= 3 ? d.includes(n) : Number(d.slice(-4)) === Number(n);
   });
+}
+
+/** Filtro "Filtros > Modal": `''` é "Todos os modais". */
+export const OVERVIEW_MODALS = [
+  { value: 'MARITIMO', label: 'Marítimo' },
+  { value: 'AEREO', label: 'Aéreo' },
+  { value: 'RODOVIARIO', label: 'Rodoviário' },
+] as const;
+
+export function matchesModal(modal: string | null | undefined, selected: string): boolean {
+  return !selected || modal === selected;
 }
 
 /** Filtro de empresa: `''` é "Todas as empresas". Cotação sem empresa só aparece em "Todas". */
@@ -279,6 +297,49 @@ export function validityBadge(validity: string | null | undefined, today: string
   return { label: `Válida até ${day.slice(8, 10)}/${day.slice(5, 7)}`, urgent: false };
 }
 
+// ------------------------------------------------------- chips de etapa ---
+// Abaixo da busca, três chips escolhem qual seção a coluna principal mostra,
+// uma por vez (desenho A3, 09/12/2026). A faixa de dado faltante e os Avisos de
+// cotação ficam sempre visíveis. Os números são os das próprias seções, já com
+// os filtros de empresa e de modal aplicados.
+
+export const OVERVIEW_STAGES = ['cotando', 'aprovar', 'aprovadas'] as const;
+export type OverviewStage = (typeof OVERVIEW_STAGES)[number];
+export const OVERVIEW_STAGE_STORAGE_KEY = 'centrix-proto-v2:cotacoes:visao-geral:etapa';
+
+export const isOverviewStage = (v: unknown): v is OverviewStage =>
+  (OVERVIEW_STAGES as readonly unknown[]).includes(v);
+
+/**
+ * Qual chip está ativo:
+ *   1. o clicado nesta visita, sempre (mesmo com a seção vazia: foi pedido);
+ *   2. o guardado no navegador, se a seção dele tiver item;
+ *   3. "Para aprovar", se tiver item;
+ *   4. o primeiro chip, na ordem da tela, que tiver item;
+ *   5. sem item em nenhum, "Para aprovar".
+ */
+export function pickOverviewStage(input: {
+  counts: Record<OverviewStage, number>;
+  clicked?: OverviewStage | null;
+  stored?: unknown;
+}): OverviewStage {
+  const { counts, clicked, stored } = input;
+  if (clicked) return clicked;
+  if (isOverviewStage(stored) && counts[stored] > 0) return stored;
+  if (counts.aprovar > 0) return 'aprovar';
+  return OVERVIEW_STAGES.find((s) => counts[s] > 0) ?? 'aprovar';
+}
+
+/** Quantas das que aguardam propostas já estão prontas para comparar (`readyToCompare`). */
+export function readyCount(
+  waiting: readonly { proposals?: readonly { total_brl: number }[] | null }[],
+  minProposals: number,
+): number {
+  return waiting.filter((q) =>
+    readyToCompare((q.proposals ?? []).filter((p) => p.total_brl > 0).length, minProposals),
+  ).length;
+}
+
 // ------------------------------------------------------ aguardam propostas ---
 
 /**
@@ -291,6 +352,36 @@ export function agentsAnswered(responded: number, invited: number): string {
   if (invited <= 0) return r === 1 ? '1 proposta recebida' : `${r} propostas recebidas`;
   const of = Math.max(invited, r);
   return `${r} de ${of} ${of === 1 ? 'agente respondeu' : 'agentes responderam'}`;
+}
+
+/**
+ * Quanto da barra de "N de M agentes responderam" está cheio, de 0 a 1. Sem a
+ * lista de convidados não há barra (`null`): o texto diz só "N propostas
+ * recebidas", e uma barra cheia ali afirmaria que todos responderam.
+ */
+export function answeredRatio(responded: number, invited: number): number | null {
+  if (invited <= 0) return null;
+  const r = Math.max(0, responded);
+  return Math.min(1, r / Math.max(invited, r));
+}
+
+/**
+ * A validade no cabeçalho de "N cenários": a do cenário que vence primeiro, no
+ * plural ("Válidas até 10/12"). Se ela já é urgente, o selo é o dela ("Vence
+ * amanhã"), igual ao da linha de uma cotação só.
+ */
+export function scenariosValidity(
+  validities: readonly (string | null | undefined)[],
+  today: string,
+): ValidityBadge | null {
+  const days = validities
+    .map((v) => dayOf(v))
+    .filter((d): d is string => !!d && Number.isFinite(Date.parse(d)))
+    .sort();
+  if (days.length === 0) return null;
+  const badge = validityBadge(days[0], today);
+  if (!badge || badge.urgent || days.length === 1) return badge;
+  return { label: badge.label.replace('Válida até', 'Válidas até'), urgent: false };
 }
 
 /**

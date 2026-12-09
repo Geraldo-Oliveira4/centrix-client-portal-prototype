@@ -130,6 +130,10 @@ const config = {
         'portal-info': 'hsl(var(--portal-info) / <alpha-value>)',
         // secondary metadata (indigo-600 na luz, indigo-400 no escuro)
         'portal-neutral': 'hsl(var(--portal-neutral) / <alpha-value>)',
+        // Secondary text in GREY and the hairline between rows (Visão geral de
+        // Cotações, A3). See globals.css for the values and contrast.
+        'portal-ink-2': 'hsl(var(--portal-ink-2) / <alpha-value>)',
+        'portal-divider': 'hsl(var(--portal-divider) / <alpha-value>)',
         // Fundo da pagina atras dos cards: Cinza Nevoa #F4F5FA na luz, Navy
         // Profundo no escuro. NAO e `--background`, que e branco puro na luz —
         // trocar um pelo outro apagaria o canvas justamente no tema em que ele

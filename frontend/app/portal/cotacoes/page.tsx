@@ -1,15 +1,22 @@
 'use client';
-import { Suspense } from 'react';
+import { Suspense, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { History, KanbanSquare, CheckCircle2, LayoutDashboard } from 'lucide-react';
+import { History, KanbanSquare, CheckCircle2, LayoutDashboard, RefreshCw } from 'lucide-react';
 import { LoaderComponent } from '@arboria-tech/arboria-ui';
 import { useMyQuotations, useMyClient } from '@/hooks/use-portal-quotations';
 import { Button } from '@/components/ui';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { PagePortalHeader } from '../_shared/page-header';
 import { FunnelTab } from './components/funnel-tab';
 import { OverviewTab } from './components/overview-tab';
-import { OVERVIEW_TAB, resolveCotacoesTab } from './lib/overview-model';
+import { OVERVIEW_TAB, overviewTotal, resolveCotacoesTab } from './lib/overview-model';
+import { BTN_OUTLINE } from './components/overview-tab';
+import { useMyShipments } from '@/hooks/use-portal-shipments';
+import { useDemoValue } from '../_shared/demo/use-demo-store';
+import {
+  IMPORTER_STORE_NAME,
+  companyOf,
+  parseImporterOverrides,
+} from '../_shared/demo/client-companies';
 import { HistoryTab } from './components/history-tab';
 import { useLocalRequests } from './lib/local-requests';
 import { ApprovedTab } from './components/approved-tab';
@@ -29,6 +36,11 @@ function PortalCotacoesContent() {
   const v2Released = usePortalModuleReleased('cotacaoV2');
   const rawReviews = useQuotationReviewStore();
   const reviews = v2Released ? rawReviews : {};
+  const { mutate: refreshShipments } = useMyShipments();
+  const overrides = useDemoValue(IMPORTER_STORE_NAME, parseImporterOverrides);
+  // O filtro de empresa da Visão geral mora aqui: o total do cabeçalho o segue.
+  const [company, setCompany] = useState('');
+  const [refreshing, setRefreshing] = useState(false);
   if (isLoading) return <LoaderComponent />;
   if (isError || !data) return <PortalLoadError />;
   const closed = [...data.buckets.finalizadas, ...data.buckets.cancelada];
@@ -57,16 +69,38 @@ function PortalCotacoesContent() {
     next.set('tab', value);
     router.push(`/portal/cotacoes?${next}`, { scroll: false });
   };
+  // "N cotações no total.": cada cotação uma vez, mais os rascunhos locais,
+  // seguindo o filtro de empresa (`overviewTotal`).
+  const total = overviewTotal(
+    Object.values(data.buckets).flat(),
+    local.rows.length,
+    (q) => companyOf(q, overrides),
+    company,
+  );
+  const refresh = async () => {
+    setRefreshing(true);
+    await Promise.all([mutate(), refreshShipments()]);
+    setRefreshing(false);
+  };
   return (
-    <div className="space-y-8">
-      <PagePortalHeader
-        title="Minhas Cotações"
-        action={
-          <Button onClick={() => router.push('/portal/nova-cotacao')}>
+    <div className="space-y-5">
+      <header className="flex flex-wrap items-start justify-between gap-4">
+        <div className="flex flex-col gap-1.5">
+          <h1 className="qh-title text-[30px] leading-tight text-foreground">Minhas Cotações</h1>
+          <p className="text-sm tabular-nums text-portal-ink-2">
+            {total} {total === 1 ? 'cotação' : 'cotações'} no total.
+          </p>
+        </div>
+        <div className="flex flex-wrap gap-3">
+          <button type="button" onClick={refresh} disabled={refreshing} className={BTN_OUTLINE}>
+            <RefreshCw className={refreshing ? 'h-4 w-4 animate-spin' : 'h-4 w-4'} aria-hidden="true" />
+            Atualizar
+          </button>
+          <Button className="h-11 rounded-[10px] px-5 font-semibold" onClick={() => router.push('/portal/nova-cotacao')}>
             Solicitar nova cotação
           </Button>
-        }
-      />
+        </div>
+      </header>
       <Tabs value={tab} onValueChange={changeTab} className="space-y-6">
         <TabsList className="max-sm:[&>button]:mx-0 max-sm:[&>button]:flex-1 max-sm:[&>button]:gap-1 max-sm:[&>button]:px-1 max-sm:[&>button]:text-xs max-sm:[&>button>svg]:hidden">
           <TabsTrigger value={OVERVIEW_TAB} className="gap-2">
@@ -96,8 +130,8 @@ function PortalCotacoesContent() {
             data={data}
             approved={approved}
             reviews={reviews}
-            localRequests={local.rows}
-            onRefresh={mutate}
+            company={company}
+            onCompanyChange={setCompany}
           />
         </TabsContent>
         <TabsContent value="funil">
