@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import {
   DEFAULT_QUOTATION_NOTICES,
   agentsAnswered,
+  answeredRatio,
   approvedArrival,
   approvedProposal,
   compareHref,
@@ -11,10 +12,12 @@ import {
   groupOverview,
   groupScenarios,
   matchesCompany,
+  matchesModal,
   matchesOverviewSearch,
   overviewTotal,
   parseQuotationNotices,
   readyToCompare,
+  scenariosValidity,
   resolveCotacoesTab,
   shipmentStatus,
   validityBadge,
@@ -225,4 +228,36 @@ test('avisos de cotação: padrão ligado, valores desconhecidos descartados', (
   const p = parseQuotationNotices(JSON.stringify({ on: { vencendo: false, sms: true, aprovada: 'sim' }, minProposals: 7 }));
   assert.deepEqual(p, { on: { comparativo: true, vencendo: false, aprovada: true }, minProposals: 2 });
   assert.equal(parseQuotationNotices(JSON.stringify({ minProposals: 4 })).minProposals, 4);
+});
+
+test('busca acha pelo produto e pelo exportador, sem caixa e sem acento', () => {
+  const q = { reference: 'COT-2026-0016', client_reference: 'PO-4596', product: 'Válvulas de aço inox', exporter_name: 'Fornecedor Exemplo Ásia' };
+  assert.ok(matchesOverviewSearch(q, 'valvula'));
+  assert.ok(matchesOverviewSearch(q, 'ACO INOX'));
+  assert.ok(matchesOverviewSearch(q, 'exemplo asia'));
+  assert.ok(matchesOverviewSearch(q, '16'));
+  assert.ok(!matchesOverviewSearch(q, 'parafuso'));
+  // Número continua sendo só da cotação ou do pedido.
+  assert.ok(!matchesOverviewSearch({ ...q, product: 'Peça 9999' }, '9999'));
+});
+
+test('filtro de modal: vazio é "Todos os modais"', () => {
+  assert.ok(matchesModal('AEREO', ''));
+  assert.ok(matchesModal('AEREO', 'AEREO'));
+  assert.ok(!matchesModal('MARITIMO', 'AEREO'));
+  assert.ok(!matchesModal(null, 'AEREO'));
+});
+
+test('barra de respostas: fração dos convidados, sem barra sem convidados', () => {
+  assert.equal(answeredRatio(2, 4), 0.5);
+  assert.equal(answeredRatio(0, 4), 0);
+  assert.equal(answeredRatio(5, 3), 1);
+  assert.equal(answeredRatio(3, 0), null);
+});
+
+test('cabeçalho dos cenários: a validade que vence primeiro, no plural', () => {
+  assert.deepEqual(scenariosValidity(['2026-12-27', '2026-12-25'], TODAY), { label: 'Válidas até 25/12', urgent: false });
+  assert.deepEqual(scenariosValidity(['2026-12-27', '2026-12-09'], TODAY), { label: 'Vence amanhã', urgent: true });
+  assert.deepEqual(scenariosValidity(['2026-12-27', null], TODAY), { label: 'Válida até 27/12', urgent: false });
+  assert.equal(scenariosValidity([null, undefined], TODAY), null);
 });

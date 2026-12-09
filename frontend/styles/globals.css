@@ -128,6 +128,11 @@
        ele e branco puro, e o portal precisa da Cinza Nevoa para o card branco
        ter sobre o que sentar. No escuro os dois convergem no Navy Profundo. */
     --portal-canvas: 230 37.5% 96.9%; /* #F4F5FA */
+    /* Texto secundario CINZA (Visao geral de Cotacoes, desenho A3, 09/12/2026).
+       portal-neutral e indigo-600, um lilas; o desenho pede cinza para o que e
+       apoio. 6.36:1 no branco, 5.84:1 no canvas. */
+    --portal-ink-2: 233.1 12.5% 40.8%; /* #5B5E75 */
+    --portal-divider: 232.5 30.8% 94.9%; /* #EEEFF6, linha entre itens de uma secao */
   }
 
   /* `.fc-dark` e alias, nao regra irma: o Brand System v1.0 nomeia o contexto
@@ -214,6 +219,8 @@
 
     /* No escuro o canvas E o fundo: o card #23253F e que se destaca dele. */
     --portal-canvas: 234.8 30.7% 14.7%; /* #1A1C31 */
+    --portal-ink-2: 234.5 15.7% 72.5%; /* #AEB0C4 — 6.97:1 sobre #23253F */
+    --portal-divider: 235.4 21.7% 23.5%; /* #2F3149 */
   }
 }
 
@@ -907,4 +914,17 @@ body:has([role='alertdialog'][data-state='open']) .support-root {
   to {
     transform: translate(6%, 4%) scale(1.08);
   }
+}
+
+/* Visao geral de Minhas Cotacoes, desenho "A3 · Resolver na home" (09/12/2026).
+ * Inter no texto e Space Grotesk nos titulos, SO nesta tela (cabecalho de
+ * Minhas Cotacoes e a aba Visao geral): o resto do portal segue Source Sans 3 e
+ * New Black. As duas fontes vem de `app/portal/cotacoes/quote-home-font.ts`. */
+.quote-home {
+  font-family: var(--font-qh-text), var(--font-source-sans), sans-serif;
+}
+.quote-home .qh-title {
+  font-family: var(--font-qh-title), var(--font-qh-text), sans-serif;
+  font-weight: 700;
+  letter-spacing: 0;
 }

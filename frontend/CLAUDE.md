@@ -2681,6 +2681,23 @@ slug `funil`) · Aprovadas · Histórico. A aba sai de `resolveCotacoesTab`
 Kanban; `fechadas`/`negadas` seguem no Histórico. **O "Meu dia" da Central de
 trabalho (`/portal/visao-geral`) é outra tela e não mudou.**
 
+**Visual fiel ao A3 desde 09/12/2026** (o PR #43 tinha a lógica, não o
+desenho). Duas colunas a partir de `xl` (principal + 380px com "Avisos de
+cotação"; abaixo de `xl`, uma coluna com os avisos no fim); uma caixa por seção,
+itens como LINHAS separadas por `portal-divider` (nada de card dentro de card,
+exceto os cenários, que ficam numa faixa como no desenho); linha em três colunas
+(identidade | recomendada e preço 19px | validade e ação). Cabeçalho da PÁGINA
+(todas as abas): título, "N cotações no total.", "Atualizar" (contorno) e
+"Solicitar nova cotação" (o único laranja cheio); as ações das linhas são
+`BTN_SOFT` (contorno laranja, placa clara). **Inter + Space Grotesk só aqui**
+(`quote-home-font.ts` + `.quote-home` no `globals.css`); o resto do portal
+segue Source Sans e New Black. Apoio em cinza `portal-ink-2` (token novo:
+`portal-neutral` é lilás). O filtro de empresa mora na página porque o total o
+segue. Busca acha também produto e exportador; "Filtros" = modal
+(`matchesModal`). Barra de "agentes responderam" = `answeredRatio` (sem
+convidados, sem barra); validade no cabeçalho dos cenários =
+`scenariosValidity`. Nada disso mudou quais cotações aparecem em cada seção.
+
 Regras em `lib/overview-model.ts`; o componente (`components/overview-tab.tsx`)
 só desenha. Tudo sobre os baldes JÁ realocados pela V2 (`relocateBucketsV2`, o
 mesmo do Kanban), por isso os números batem com as colunas:
@@ -2688,9 +2705,9 @@ mesmo do Kanban), por isso os números batem com as colunas:
 - **Topo**: "N cotações no total" (`overviewTotal`: ids distintos + rascunhos
   locais; segue o filtro de empresa como os blocos, e aí rascunho local, sem
   empresa, não conta; a busca não recorta o total),
-  "Atualizar" (revalida cotações e embarques), "Buscar cotação" (o
-  `PortalSearchInput`; `matchesOverviewSearch`: número da cotação ou do PO, sem
-  separador; termo só com dígitos curto compara o número inteiro) e o filtro de
+  "Atualizar" (revalida cotações e embarques), a busca (`matchesOverviewSearch`:
+  número da cotação ou do PO, sem separador; termo só com dígitos curto compara
+  o número inteiro; texto acha também produto e exportador) e o filtro de
   empresa, só para cliente com mais de um CNPJ.
 - **Empresa / CNPJ é DEMONSTRAÇÃO** (`_shared/demo/client-companies.ts`): o
   payload não tem empresa importadora em lugar nenhum. Duas unidades fictícias do
