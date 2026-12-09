@@ -1491,6 +1491,69 @@ cliente precisa saber, e é o que uma segunda cor não diria.
   (`field-blocks.tsx`), carga perigosa como Sim/Não explícito e submit travado.
   Sem a prop, a tela do analista não muda.
 
+### Nova Cotação em quatro passos — checkout (09/12/2026)
+
+Com `cotacaoV2` ligada, `/portal/nova-cotacao` é um fluxo em passos
+(`nova-cotacao/components/stepped-quotation.tsx`): ① Documentos → ② Dados da
+carga → ③ Agentes e prazo → ④ Revisar e enviar. Com a flag desligada a tela
+única de antes não mudou. O fechamento direto não entrou.
+
+- **Regras de navegação em `_shared/demo/quotation-steps.ts`** (puro, testado):
+  a barra só leva para trás; "dados" não avança com hardblock; depois de chegar
+  ao ④, "Continuar" num passo anterior volta ao ④ (é o que faz o "Editar" ser
+  ida e volta); o envio com pendência devolve ao ② (`guardSubmit`) — o ④ nunca
+  mostra erro de dado.
+- **Uma lista de obrigatórios só**: o ② usa `evaluateHardblocks` +
+  `hardblocksWithCargos`, a mesma função de antes. O módulo de passos recebe só
+  a contagem.
+- **O ② é o `ManualForm` em modo `draft`** (que já existia): "Continuar" devolve
+  o snapshot sem criar nada; "Salvar rascunho" grava em
+  `centrix-proto-v2:nova-cotacao:rascunho` e o ① oferece "Continuar de onde
+  parei". O formulário fica montado (escondido) no ③ e ④ para não perder
+  volumes, cargas extras e anexos.
+- **A cotação só é criada no ④**, por `buildManualQuotationPayload` +
+  `uploadManualAttachments`, extraídos do submit do `ManualForm`: um builder,
+  dois chamadores. Não monte payload de cotação em outro lugar.
+- **Props novas do `ManualForm`, todas opcionais** (o analista não passa
+  nenhuma): `hideDesiredDeadline` (o prazo vai para o ③), `documentValues`
+  (ícone "lido do documento" ao lado do rótulo, com o texto no hover, enquanto
+  o valor for o lido), `observationSuggestions` (rótulo vira "Particularidades",
+  com "Usar"/"Ignorar" e "Usar todas" quando há mais de uma), `blockedCopy` e
+  `questionsFirst` (abaixo).
+- **Refino de 09/12/2026 — cada passo mostra uma coisa só.** Coluna única de
+  ~760px (`quote-flow` em `page.tsx`, que também sobe o texto de apoio para
+  13px — ver `globals.css`); título sem subtítulo; "fechar direto" só no ①
+  (`directClose`); "O que acontece depois de enviar" só no ④, embaixo do botão.
+- **O ② começa pelo que falta** (`questionsFirst` + `pending-questions.tsx`):
+  os hardblocks viram perguntas de um clique no topo (Sim/Não segmentado, porto
+  com busca, PO em texto); respondida, a pergunta sai com animação curta. A de
+  texto fica enquanto tem foco (`visibleQuestions`, testado) — senão sumiria na
+  primeira letra. O formulário completo fica em "Conferir o que a IA leu (N
+  campos)", fechado com leitura e aberto sem ela; ali a pendência é SÓ a borda
+  âmbar (`.pending-borders`), sem texto embaixo do campo nem caixa de chips. O
+  rodapé "Faltam N / Continuar" é `fixed` e não `sticky`: o `<main>` do portal
+  é `overflow-auto`, mas quem rola é a janela, e `sticky` nunca prende ali. Ele
+  se registra em `useBottomActionBar` para a Ajuda subir.
+- **Sim/Não em botões segmentados** (`segmented-choice.tsx`) só com
+  `clientFacing`: o analista continua com o select. Linhas de dois campos viram
+  uma coluna no celular (`pairGrid`), pela mesma razão do Incoterm cortado.
+- **③ e ④**: agentes e prazo num card, prazo como frase (`deadlinePhrase`) com
+  "alterar"; o ④ é um recibo com a linha `quotationSummaryLine` no topo e
+  seções com "Editar". Seguro em branco com "seguro próprio" em Particularidades
+  oferece a sugestão ali mesmo; aplicar remonta o formulário a partir do
+  snapshot, para ② e ④ não divergirem. "Editar" incrementa `openSignal`, que
+  abre o formulário completo antes do scroll até o campo.
+- **Leitura de documentos é simulada** (`quotation-document-read.ts`): nome de
+  arquivo → campos fixos e fictícios, deixando pendências e três frases em
+  Particularidades de propósito.
+- **Sugestões de Particularidades** (`particularities-suggestions.ts`, puro,
+  testado) são HIPÓTESE para testar com o cliente: palavras-chave, conservadoras,
+  nunca preenchem sozinhas.
+- **Agentes do ③**: os ativos de `GET /portal/agents`, divididos por
+  `agent-route-history.ts` (ilustrativo, mesma semente `seededInt` da
+  Inteligência, chaveada por agente + rota). A escolha vai no snapshot da
+  revisão como `agentes_preferidos`; a revisão da Freitas ainda não a mostra.
+
 ### Novo embarque a partir do PO
 
 Quatro etapas: `draft` (não aparece na carteira), `awaiting_review`, `returned`,

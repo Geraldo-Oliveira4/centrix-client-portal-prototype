@@ -1,0 +1,122 @@
+// Sugestões a partir do texto de "Particularidades" (Nova Cotação, passo 2).
+//
+// PURE, sem o alias `@/`: roda sob `npm run test:unit`.
+//
+// HIPÓTESE PARA TESTAR COM O CLIENTE, não regra de produto. O cliente escreve
+// em Particularidades coisas que têm campo próprio ("precisamos receber até
+// 08/01/2027", "não é perigosa", "temos seguro próprio") e o campo fica vazio.
+// Aqui, uma regra simples por palavras-chave propõe o campo; a tela mostra
+// "Usar" e "Ignorar". NUNCA preenche sozinha: o cliente decide.
+//
+// Três detectores, cada um conservador de propósito. Na dúvida não sugere: uma
+// sugestão errada ensina o cliente a ignorar todas.
+
+export type SuggestionField =
+  | 'data_limite_necessidade'
+  | 'carga_perigosa'
+  | 'insurance_required';
+
+export interface ParticularitySuggestion {
+  /** Estável por campo + valor: é a chave do "Ignorar". */
+  id: string;
+  field: SuggestionField;
+  /** No código do formulário (`2027-01-08`, `NAO`, `false`). */
+  value: string;
+  /** A pergunta que a tela mostra. */
+  question: string;
+}
+
+/** O que o formulário já tem, para não sugerir o que já está marcado. */
+export type CurrentValues = Partial<Record<SuggestionField, string | undefined>>;
+
+/** Minúsculas e sem acento: "Não É" e "nao e" são a mesma frase. */
+function normalize(text: string): string {
+  return text
+    .normalize('NFD')
+    .replace(/[̀-ͯ]/g, '')
+    .toLowerCase();
+}
+
+/** Frases: data com barra não quebra, ponto final e quebra de linha sim. */
+function sentences(text: string): string[] {
+  return text
+    .split(/(?<!\d)[.;!?\n]+|[.;!?\n]+(?!\d)/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+}
+
+const ARRIVAL_WORDS = /\b(receber|recebimento|chegada|chegar|chegue|entrega|entregue)\b/;
+const DATE = /\b(\d{1,2})\/(\d{1,2})\/(\d{2}|\d{4})\b/;
+
+function isoDate(day: number, month: number, year: number): string | null {
+  if (month < 1 || month > 12 || day < 1) return null;
+  const last = new Date(Date.UTC(year, month, 0)).getUTCDate();
+  if (day > last) return null;
+  return `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+}
+
+function arrivalSuggestion(text: string): ParticularitySuggestion | null {
+  for (const sentence of sentences(normalize(text))) {
+    if (!ARRIVAL_WORDS.test(sentence)) continue;
+    const match = sentence.match(DATE);
+    if (!match) continue;
+    const day = Number(match[1]);
+    const month = Number(match[2]);
+    const year = match[3].length === 2 ? 2000 + Number(match[3]) : Number(match[3]);
+    const iso = isoDate(day, month, year);
+    if (!iso) continue;
+    const shown = `${String(day).padStart(2, '0')}/${String(month).padStart(2, '0')}/${year}`;
+    return {
+      id: `data_limite_necessidade:${iso}`,
+      field: 'data_limite_necessidade',
+      value: iso,
+      question: `Usar ${shown} como data de chegada exigida?`,
+    };
+  }
+  return null;
+}
+
+// "não é perigosa", "nao perigosa", "carga não-perigosa", "sem carga perigosa",
+// "não é carga perigosa". A negação precisa estar colada: "não sabemos se é
+// perigosa" não sugere nada.
+const NOT_DANGEROUS =
+  /\b(nao\s+(e\s+)?(uma\s+)?(carga\s+)?-?\s*perigosa|nao-perigosa|sem\s+carga\s+perigosa|nao\s+(e\s+)?(carga\s+)?(imo|haz(ardous)?))\b/;
+
+function dangerousSuggestion(text: string): ParticularitySuggestion | null {
+  if (!NOT_DANGEROUS.test(normalize(text))) return null;
+  return {
+    id: 'carga_perigosa:NAO',
+    field: 'carga_perigosa',
+    value: 'NAO',
+    question: 'Marcar carga perigosa: Não?',
+  };
+}
+
+const OWN_INSURANCE =
+  /\b(seguro\s+proprio|temos\s+seguro|ja\s+temos\s+seguro|nao\s+(precisa|precisamos|contratar|contratem)\s+(de\s+)?seguro|sem\s+seguro)\b/;
+
+function insuranceSuggestion(text: string): ParticularitySuggestion | null {
+  if (!OWN_INSURANCE.test(normalize(text))) return null;
+  return {
+    id: 'insurance_required:false',
+    field: 'insurance_required',
+    value: 'false',
+    question: 'Marcar seguro: não contratar?',
+  };
+}
+
+/**
+ * As sugestões para o texto, na ordem dos campos na tela. Some a que já está
+ * marcada com o mesmo valor e a que o cliente ignorou.
+ */
+export function suggestFromParticularities(
+  text: string | null | undefined,
+  current: CurrentValues = {},
+  ignored: ReadonlySet<string> = new Set(),
+): ParticularitySuggestion[] {
+  if (!text || !text.trim()) return [];
+  return [arrivalSuggestion(text), dangerousSuggestion(text), insuranceSuggestion(text)]
+    .filter((s): s is ParticularitySuggestion => s !== null)
+    .filter((s) => (current[s.field] ?? '') !== s.value)
+    .filter((s) => !ignored.has(s.id));
+}

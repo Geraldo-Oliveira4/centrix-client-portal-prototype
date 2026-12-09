@@ -37,24 +37,15 @@ import { simulatorPrefill } from '@/app/portal/inteligencia/lib/simulator-quotat
 import { useQuotationUploadFlow } from '@/hooks/use-quotation-upload-flow';
 import {
   ManualForm,
-  type ManualFormDraft,
   type ManualFormValues,
 } from '@/app/cotacao/nova-cotacao/components/manual-form';
 import { UploadZone } from '@/app/cotacao/nova-cotacao/components/upload-zone';
 import { RfqDispatchCard } from '@/app/portal/cotacao/[id]/components/rfq-dispatch-card';
 import { PortalExporterSelect } from '@/app/portal/components/portal-exporter-select';
 import { PagePortalHeader } from '@/app/portal/_shared/page-header';
-import { WhatHappensNextPanel } from '@/app/portal/_shared/demo/what-happens-next';
 import { submitToFreitas } from '@/app/portal/_shared/demo/quotation-review';
-import { evaluateHardblocks } from '@/app/portal/_shared/demo/quotation-hardblocks';
-import {
-  combinedProductLabel,
-  hardblocksWithCargos,
-} from '@/app/portal/_shared/demo/quotation-cargos';
-import {
-  snapshotFromDraft,
-  type FormSnapshot,
-} from '@/app/portal/_shared/demo/quotation-form-snapshot';
+import type { FormSnapshot } from '@/app/portal/_shared/demo/quotation-form-snapshot';
+import { SteppedQuotation } from './components/stepped-quotation';
 import { updateQuotationReview } from '@/app/portal/_shared/demo/use-quotation-review';
 import { usePortalModuleReleased } from '@/app/portal/_shared/demo/use-feature-flags';
 import {
@@ -183,9 +174,11 @@ function PortalNovaCotacaoContent() {
     fromWelcome,
     fromSimulator,
   } = usePrefillFromParams();
-  // COTACAO V2 (RQ-1). Com a flag ligada o cliente nao escolhe agentes: o envio
-  // vai para a fila de revisao da Freitas, e a tela de sucesso com o
-  // `RfqDispatchCard` deixa de existir. Com a flag desligada nada abaixo muda.
+  // COTACAO V2. Com a flag ligada a tela vira o fluxo em quatro passos
+  // (`components/stepped-quotation.tsx`, 09/12/2026): documentos, dados da
+  // carga, agentes e prazo, revisar e enviar. O envio vai para a fila de
+  // revisao da Freitas, e a tela de sucesso com o `RfqDispatchCard` nao
+  // existe nela. Com a flag desligada nada abaixo muda.
   const v2 = usePortalModuleReleased('cotacaoV2');
   // SaaS puro (Prompt 3): nada entra preenchido — nem a rota do Radar, nem a
   // leitura de documentos. A regra mora em `client-kind.ts`.
@@ -256,38 +249,9 @@ function PortalNovaCotacaoContent() {
     [router],
   );
 
-  // Os hardblocks do Orsi (29/09/2026) so valem na V2: com a flag desligada o
-  // formulario continua exatamente como era.
-  const exporterName = exporter?.name ?? null;
-  // Com várias cargas o banner conta POR CARGA ("Produto (Carga 2)"): a carga
-  // extra passa pela MESMA regra (`hardblocksWithCargos`).
-  const hardblocks = useCallback(
-    (draft: ManualFormDraft) => {
-      const snapshot = snapshotFromDraft(draft, exporterName);
-      return hardblocksWithCargos(
-        evaluateHardblocks(snapshot),
-        snapshot,
-        draft.cargos ?? [],
-        evaluateHardblocks,
-      );
-    },
-    [exporterName],
-  );
-
-  const handleManualCreated = (
-    quotation: Quotation,
-    snapshot?: ManualFormDraft,
-  ) => {
-    if (v2) {
-      // O snapshot guarda o que o payload nao devolve (fator de escolha, NCM,
-      // "agentes decidam"): e a base do diff de uma edicao futura e dos
-      // hardblocks da revisao de saida.
-      sendToFreitas(
-        quotation,
-        snapshot ? submittedSnapshot(snapshot, exporterName) : undefined,
-      );
-      return;
-    }
+  // Fluxo sem a V2 (flag desligada). Com a V2 a cotação é criada no passo ④
+  // de `SteppedQuotation`, que chama `sendToFreitas`.
+  const handleManualCreated = (quotation: Quotation) => {
     markFirstStep('cotacao');
     setCreatedQuotation(quotation);
     setPhase('done');
@@ -307,15 +271,34 @@ function PortalNovaCotacaoContent() {
       return;
     }
 
-    if (v2) {
-      sendToFreitas(quotation);
-      return;
-    }
-
     markFirstStep('cotacao');
     setCreatedQuotation(quotation);
     setPhase('done');
   };
+
+  // "VOCE JA EMBARCOU ESTA CARGA" (30/09/2026): discreto, informativo, e a
+  // acao reaproveita o "Cotar novamente" que ja existe.
+  const historyNotice = historyMatch ? (
+      <div
+          role="status"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-card px-4 py-3"
+        >
+          <p className="portal-body flex items-center gap-2 text-foreground/80">
+            <History className="h-5 w-5 shrink-0 text-brand-indigo" />
+            {historyMatch.shipped ? 'Você já embarcou esta carga' : 'Você já cotou esta carga'} em{' '}
+            {monthLabel(historyMatch.month)} ({historyMatch.reference})
+            {historyMatch.destinationUnknown
+              ? ', com o mesmo produto e a mesma origem. O destino não estava registrado nela: confira antes de copiar.'
+              : '.'}
+          </p>
+          <Link
+            href={`/portal/cotacoes/repetir/${historyMatch.quotationId}?retorno=${encodeURIComponent('/portal/nova-cotacao')}`}
+            className="portal-small inline-flex min-h-11 items-center gap-1 font-medium text-brand-indigo underline underline-offset-4"
+          >
+            Copiar dados da cotação anterior <ArrowRight className="h-4 w-4" />
+          </Link>
+        </div>
+  ) : null;
 
   if (phase === 'done' && createdQuotation) {
     return (
@@ -360,16 +343,48 @@ function PortalNovaCotacaoContent() {
     );
   }
 
+  // FECHAMENTO DIRETO (Orsi, 29/09/2026). Atalho SECUNDARIO: e navegacao,
+  // nao a acao da tela, entao fica em indigo e nao em laranja. Desde o refino
+  // de 09/12/2026 ele aparece so no passo 1 (`directClose`): repetido nos
+  // quatro passos, empurrava o conteudo de cada um para o meio da tela.
+  const directClose = v2 ? (
+    <Link
+      href="/portal/nova-cotacao/fechamento-direto"
+      className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-card px-4 py-3 transition-colors hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+    >
+      <span className="flex min-w-0 items-start gap-2.5">
+        <Handshake className="mt-0.5 h-6 w-6 shrink-0 text-brand-indigo" />
+        <span className="min-w-0">
+          <span className="portal-body block font-medium text-foreground">
+            Já embarca sempre com o mesmo agente nesta rota?
+          </span>
+          <span className="block text-[13px] text-foreground/75">
+            {autoFill
+              ? 'Feche direto com o agente preferido da rota, sem cotar. A Freitas revisa antes de instruir o agente.'
+              : 'Registre o pedido direto com o seu agente, informando rota e agente, sem cotar.'}
+          </span>
+        </span>
+      </span>
+      <span className="portal-small inline-flex shrink-0 items-center gap-1 font-medium text-brand-indigo">
+        Fechar direto com agente preferido{' '}
+        <ArrowRight className="h-4 w-4" />
+      </span>
+    </Link>
+  ) : null;
+
   return (
-    <div className="space-y-8">
-      <PagePortalHeader
-        title="Nova Cotação"
-        subtitle={
-          v2
-            ? 'Preencha os dados da carga. A Freitas revisa antes de acionar os agentes.'
-            : 'Envie os documentos da sua carga ou preencha os dados manualmente.'
-        }
-      />
+    // V2: uma coluna de ~760px, centralizada, e a classe `quote-flow` (texto
+    // de apoio com no minimo 13px, ver globals.css). Sem a V2 nada muda.
+    <div className={v2 ? 'quote-flow mx-auto w-full max-w-[760px] space-y-6' : 'space-y-8'}>
+      {v2 ? (
+        // A barra de passos ja diz quais sao os passos: sem subtitulo.
+        <h1 className="portal-h2 text-[22px]">Nova Cotação</h1>
+      ) : (
+        <PagePortalHeader
+          title="Nova Cotação"
+          subtitle="Envie os documentos da sua carga ou preencha os dados manualmente."
+        />
+      )}
 
       {/* De onde veio o pré-preenchimento. Sem esta linha, campos já
           preenchidos numa tela de criação leem como resíduo de um rascunho
@@ -414,43 +429,19 @@ function PortalNovaCotacaoContent() {
         </div>
       )}
 
-      {/* FECHAMENTO DIRETO (Orsi, 29/09/2026). Atalho SECUNDARIO: e navegacao,
-          nao a acao da tela, entao fica em indigo e nao em laranja — o CTA da
-          pagina continua sendo "Enviar para a Freitas". */}
-      {v2 && (
-        <Link
-          href="/portal/nova-cotacao/fechamento-direto"
-          className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-card px-4 py-3 transition-colors hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-        >
-          <span className="flex min-w-0 items-start gap-2.5">
-            <Handshake className="mt-0.5 h-6 w-6 shrink-0 text-brand-indigo" />
-            <span className="min-w-0">
-              <span className="portal-body block font-medium text-foreground">
-                Já embarca sempre com o mesmo agente nesta rota?
-              </span>
-              <span className="portal-small block text-portal-neutral">
-                {autoFill
-                  ? 'Feche direto com o agente preferido da rota, sem cotar. A Freitas revisa antes de instruir o agente.'
-                  : 'Registre o pedido direto com o seu agente, informando rota e agente, sem cotar.'}
-              </span>
-            </span>
-          </span>
-          <span className="portal-small inline-flex shrink-0 items-center gap-1 font-medium text-brand-indigo">
-            Fechar direto com agente preferido{' '}
-            <ArrowRight className="h-4 w-4" />
-          </span>
-        </Link>
-      )}
-
-      {/* Com o V2 a tela ganha uma coluna lateral fixa: as quatro etapas do
-          RQ-3. Sem ele, o formulario ocupa a largura inteira como sempre
-          ocupou — o `grid` so existe quando ha um segundo elemento para
-          colocar ao lado. */}
-      <div
-        className={
-          v2 ? 'grid gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]' : undefined
-        }
-      >
+      {/* Com o V2, o fluxo em quatro passos; o painel "O que acontece depois
+          de enviar" (RQ-3) fica no passo 4, junto do botao de envio. */}
+      {v2 ? (
+        <SteppedQuotation
+          autoFill={autoFill}
+          initialValues={usePrefill ? prefill : undefined}
+          createFn={createWithOrigin}
+          onSent={sendToFreitas}
+          onValuesChange={setFormValues}
+          historyNotice={historyNotice}
+          directClose={directClose}
+        />
+      ) : (
       <Tabs defaultValue="manual" className="min-w-0">
         <TabsList>
           <TabsTrigger className="data-[state=active]:border-brand-indigo-800" value="manual">Preencher manualmente</TabsTrigger>
@@ -460,27 +451,7 @@ function PortalNovaCotacaoContent() {
         <TabsContent value="manual" className="mt-4 space-y-4">
           {/* "VOCE JA EMBARCOU ESTA CARGA" (30/09/2026): discreto, informativo,
               e a acao reaproveita o "Cotar novamente" que ja existe. */}
-          {historyMatch && (
-            <div
-              role="status"
-              className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-card px-4 py-3"
-            >
-              <p className="portal-body flex items-center gap-2 text-foreground/80">
-                <History className="h-5 w-5 shrink-0 text-brand-indigo" />
-                {historyMatch.shipped ? 'Você já embarcou esta carga' : 'Você já cotou esta carga'} em{' '}
-                {monthLabel(historyMatch.month)} ({historyMatch.reference})
-                {historyMatch.destinationUnknown
-                  ? ', com o mesmo produto e a mesma origem. O destino não estava registrado nela: confira antes de copiar.'
-                  : '.'}
-              </p>
-              <Link
-                href={`/portal/cotacoes/repetir/${historyMatch.quotationId}?retorno=${encodeURIComponent('/portal/nova-cotacao')}`}
-                className="portal-small inline-flex min-h-11 items-center gap-1 font-medium text-brand-indigo underline underline-offset-4"
-              >
-                Copiar dados da cotação anterior <ArrowRight className="h-4 w-4" />
-              </Link>
-            </div>
-          )}
+          {historyNotice}
           <ManualForm
             // Remonta se o tipo de cliente mudar depois da hidratação: o
             // formulário lê `initialValues` uma vez, no mount.
@@ -493,8 +464,6 @@ function PortalNovaCotacaoContent() {
             createFn={createWithOrigin}
             initialValues={usePrefill ? prefill : undefined}
             exporterId={exporter?.id ?? null}
-            submitLabel={v2 ? 'Enviar para a Freitas' : undefined}
-            hardblocks={v2 ? hardblocks : undefined}
             clientFacing
             onValuesChange={setFormValues}
             helpTips={QUOTATION_HELP}
@@ -551,8 +520,6 @@ function PortalNovaCotacaoContent() {
                     <Loader2 className="mr-2 h-5 w-5 animate-spin" />
                     Enviando...
                   </>
-                ) : v2 ? (
-                  'Enviar para a Freitas'
                 ) : (
                   'Solicitar cotação'
                 )}
@@ -562,38 +529,8 @@ function PortalNovaCotacaoContent() {
           )}
         </TabsContent>
       </Tabs>
-
-      {v2 && <WhatHappensNextPanel />}
-      </div>
+      )}
     </div>
-  );
-}
-
-/**
- * O snapshot que vai para a revisão da Freitas. Com várias cargas ele leva o
- * MESMO produto composto e TODOS os volumes que a criação mandou ao backend
- * (`ManualForm`): sem isso a primeira edição na revisão acusaria "Produto" e
- * "Equipamentos e volumes" alterados sem o cliente ter mexido em nada.
- */
-function submittedSnapshot(
-  draft: ManualFormDraft,
-  exporterName: string | null,
-): FormSnapshot {
-  const cargos = draft.cargos ?? [];
-  if (cargos.length === 0) return snapshotFromDraft(draft, exporterName);
-  return snapshotFromDraft(
-    {
-      ...draft,
-      values: {
-        ...draft.values,
-        product: combinedProductLabel([
-          draft.values.product ?? '',
-          ...cargos.map((cargo) => cargo.product),
-        ]),
-      },
-      volumes: [...draft.volumes, ...cargos.flatMap((cargo) => cargo.volumes)],
-    },
-    exporterName,
   );
 }
 

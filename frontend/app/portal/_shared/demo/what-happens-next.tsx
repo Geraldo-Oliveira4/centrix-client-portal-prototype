@@ -32,13 +32,31 @@ const STEPS = [
   },
 ];
 
-export function WhatHappensNextPanel() {
+/**
+ * `clientPicksAgents`: the Nova Cotação in steps (09/12/2026) lets the client
+ * mark the agents in step 3. There the Freitas CONFIRMS the client's choice
+ * instead of choosing, and the "you don't need to choose" note would
+ * contradict the step right next to it. Elsewhere nothing changes.
+ */
+export function WhatHappensNextPanel({
+  clientPicksAgents = false,
+}: { clientPicksAgents?: boolean } = {}) {
+  const steps = clientPicksAgents
+    ? STEPS.map((step, index) =>
+        index === 1
+          ? {
+              ...step,
+              body: `Conferimos os dados e os agentes que você marcou. Prazo: ${REVIEW_SLA_LABEL}. Enquanto isso, você ainda pode editar a solicitação.`,
+            }
+          : step,
+      )
+    : STEPS;
   return (
     <div className="space-y-4">
       <section className="portal-card p-5">
         <h2 className="portal-h3">O que acontece depois de enviar</h2>
         <ol className="mt-4 space-y-4">
-          {STEPS.map((step, index) => (
+          {steps.map((step, index) => (
             <li key={step.title} className="flex gap-3">
               <span
                 aria-hidden="true"
@@ -63,6 +81,7 @@ export function WhatHappensNextPanel() {
         </ol>
       </section>
 
+      {!clientPicksAgents && (
       <div className="flex gap-2.5 rounded-lg border border-brand-indigo-800/30 bg-brand-indigo-100 px-4 py-3">
         <Info className="mt-0.5 h-5 w-5 shrink-0 text-brand-indigo" />
         <p className="portal-small text-foreground/80">
@@ -70,6 +89,7 @@ export function WhatHappensNextPanel() {
           sua rota.
         </p>
       </div>
+      )}
     </div>
   );
 }
