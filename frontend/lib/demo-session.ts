@@ -1,9 +1,10 @@
 // Sessão de demonstração da área da Freitas (analista), para o modo offline.
 //
 // O protótipo publicado não tem backend de pé, e a área do analista exige
-// sessão: sem login real ninguém abria o Painel da Cotação. Esta sessão é
-// FICTÍCIA e só nasce pelo botão "Entrar na demonstração" do /login, que só
-// aparece com o modo offline ativo (`lib/offline/offline-store.ts`).
+// sessão. Para o link do Painel da Cotação abrir direto, sem login, a sessão
+// FICTÍCIA é criada em silêncio pelo portão de `app/context/auth/auth-context.tsx`
+// — só em `/cotacao/painel` (`isDemoGatePath`) e só com o modo offline ativo
+// (`lib/offline/offline-store.ts`). Com o backend de pé, login normal.
 //
 // O que ela não dá, de propósito:
 //   - nenhum papel (`roles: []`): Administração (usuários, logs) continua
@@ -18,10 +19,16 @@ import type { UserSession } from '../types/auth.ts';
 /** Marca da sessão de demonstração (no lugar do refresh token). */
 export const DEMO_REFRESH_TOKEN = 'demo-offline';
 export const DEMO_ACCESS_TOKEN = 'demo-offline-sem-acesso';
-/** Duração: um dia de apresentação. Depois o provider tenta renovar e cai no /login. */
+/** Duração: um dia de apresentação. */
 export const DEMO_SESSION_MS = 8 * 60 * 60 * 1000;
-/** Para onde o botão leva. */
-export const DEMO_ENTRY_PATH = '/cotacao/painel';
+/**
+ * Folga mínima de uma sessão de demonstração já guardada para ser reaproveitada.
+ * Abaixo disto o `AuthProvider` tentaria renovar (5 min antes do fim) num
+ * backend que não existe e mandaria para o /login; o portão troca por uma nova.
+ */
+export const DEMO_MIN_REMAINING_MS = 10 * 60 * 1000;
+/** As rotas que abrem direto no modo demonstração. Só o painel. */
+export const DEMO_GATE_PATHS = ['/cotacao/painel'];
 
 export function buildDemoSession(nowMs: number): UserSession {
   return {
@@ -42,18 +49,24 @@ export function isDemoSession(
   return session?.refreshToken === DEMO_REFRESH_TOKEN;
 }
 
+/** `/cotacao/painel` (com ou sem barra final). Nenhuma outra tela. */
+export function isDemoGatePath(pathname: string | null | undefined): boolean {
+  if (!pathname) return false;
+  const clean = pathname.replace(/\/+$/, '') || '/';
+  return DEMO_GATE_PATHS.includes(clean);
+}
+
 /**
- * Destino do botão, levando o `?hoje=` da página de login (relógio da
- * demonstração). Qualquer outro parâmetro é descartado.
+ * O portão precisa perguntar se o modo é offline? Não, quando já há uma
+ * sessão REAL guardada (login de verdade manda) ou uma de demonstração com
+ * folga. Nos outros casos (sem sessão, sessão de demonstração perto do fim)
+ * a resposta depende do modo.
  */
-export function demoEntryHref(search: string | null | undefined): string {
-  let hoje: string | null = null;
-  try {
-    hoje = new URLSearchParams(search ?? '').get('hoje');
-  } catch {
-    hoje = null;
-  }
-  return hoje && /^\d{4}-\d{2}-\d{2}$/.test(hoje)
-    ? `${DEMO_ENTRY_PATH}?hoje=${hoje}`
-    : DEMO_ENTRY_PATH;
+export function needsDemoDecision(
+  stored: UserSession | null | undefined,
+  nowMs: number,
+): boolean {
+  if (!stored) return true;
+  if (!isDemoSession(stored)) return false;
+  return stored.accessTokenExpires - nowMs < DEMO_MIN_REMAINING_MS;
 }
