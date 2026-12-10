@@ -78,6 +78,16 @@ frontend/
 
 ## Routing and middleware
 
+### Painel gerencial da Cotação — 10/12/2026
+
+`/cotacao/painel` (item "Painel" na sidebar do analista) é o painel que o Orsi pediu no lugar da planilha e do BI antigo — lado da Freitas, **não** é a Inteligência do portal. Filtro de período (este mês, últimos 3 meses = mês corrente + 2 anteriores inteiros, ano, personalizado), 4 cartões, fechadas por mês com meta, rankings (agente vencedor top 10, modal, país de procedência) e a lista das fechadas.
+
+- **Regras numa função pura**: `app/cotacao/painel/lib/panel-metrics.ts` (testada no `test:unit`). Dia = dia de Brasília; divisão por zero = `null`/"—"; linha sem o campo sai do ranking (`missing`), nunca vira balde no topo.
+- **Definições assumidas** (a confirmar com o Orsi): assertividade = fechadas ÷ cotações com RFQ enviada, em coorte pela data da RFQ; SLA = pedido → envio da RFQ em horas úteis (seg–sex 8h–18h BRT, sem feriados), meta padrão 4h, coorte pela data do pedido. Meta do período = soma das metas dos meses tocados, cada mês inteiro.
+- **Dados**: `lib/panel-fixtures.ts` lê as cotações offline (`buildOfflineFixtures`, sem alterá-las) e acrescenta uma carteira gerada de clientes fictícios só do painel (semente fixa, 14 meses). Data da RFQ e país das cotações offline são DERIVADOS na projeção. Metas e meta de SLA ficam no `localStorage` (`centrix:cotacao-painel:*`). Sem endpoint.
+- **Acesso sem backend** (`lib/demo-session.ts`, puro e testado): no `/login`, "Entrar na demonstração" só aparece com o modo offline ativo (`ensureDataMode` do portal: `?offline=1`, `NEXT_PUBLIC_OFFLINE_DEMO=1` ou teste de saúde falhando). Cria uma sessão fictícia SEM papel (Administração continua fechada) e sem JWT, válida por 8h, e entra no painel por navegação completa — o `AuthProvider` só lê a sessão ao montar. Com o backend de pé o bloco não renderiza.
+- **Sem link para `/cotacao/{id}`** (depende do backend do analista): a lista abre `QuotationSummaryDialog`, com o resumo montado dos próprios dados do painel (inclusive horas úteis até a RFQ contra a meta de SLA).
+
 ### Auditoria — 13/09/2026
 
 `/portal/auditoria` embeds the approved price/performance and four-step intake experience in `public/prototypes/centrix-auditoria`. Freight includes versioned rubrics and illustrative PTAX validation; performance has 23 controls. Context assistance uses an explicit demo parser, selective review and source history, not LLM/OCR. Quotes, shipments and history are demo catalogs with independent links; files are metadata only. Session state is isolated; no business API, real upload, email or credit. Host/child hashes synchronize, including deep links. Tests: `scripts/audit-checks/*.cjs`. Release scope: `app/portal/auditoria/PUBLICACAO.md`.
@@ -186,6 +196,7 @@ Types live in `types/` — one file per domain. Shared / cross-domain types go i
 | `types/auth.ts` | `UserSession` |
 | `types/log.ts` | `LogEntry`, `LogFilters`, `LogActionType`, `LogStatus` |
 | `types/shipment.ts` | GE module: `EmbarqueEstado`, `ShipmentModal`, `TipoDespacho`, `ShipmentDatas`, `ShipmentKanbanItem`, `ShipmentKanbanColumn`, `ShipmentKanban`, `ShipmentDetail`, `EmbarqueDocumento`, `EmbarqueDocumentosResponse`, `UploadDocumentoPayload`, `TipoArquivo`, create/update payloads. Reuses `QuotationModal`/`TipoEmbarque` from `types/quotation.ts` |
+| `types/quotation-panel.ts` | Painel gerencial da Cotação: `PanelQuotation` (projeção achatada), `PanelModal` + `PANEL_MODAL_LABELS`, período, metas, resultados de ranking/SLA/assertividade |
 
 **Rules:**
 - Co-locate payload types (create/update) with their entity type in the same file.

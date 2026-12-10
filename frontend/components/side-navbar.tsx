@@ -33,6 +33,7 @@ import {
   GanttChart,
   Truck,
   Globe,
+  Gauge,
 } from 'lucide-react';
 import Link from 'next/link';
 import { Button } from './ui/button';
@@ -78,6 +79,7 @@ const ALL_GROUPS: NavGroup[] = [
     items: [
       { title: 'Inbox', href: '/inbox', icon: Inbox },
       { title: 'Kanban', href: '/cotacao/kanban', icon: LayoutGrid },
+      { title: 'Painel', href: '/cotacao/painel', icon: Gauge },
       { title: 'Dashboard', href: '/cotacao/dashboard', icon: LayoutDashboard },
       { title: 'Pricing', href: '/cotacao/pricing', icon: DollarSign },
       { title: 'Performance', href: '/cotacao/performance', icon: Activity },
