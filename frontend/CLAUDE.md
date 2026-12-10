@@ -1561,7 +1561,7 @@ carga → ③ Agentes e prazo → ④ Revisar e enviar. Com a flag desligada a t
   "às 18h" do ③ (09/12/2026).
 - **Sugestão no campo vazio do ④**: todo campo do recibo em "não informado" que
   tenha sugestão de Particularidades a oferece ("usar 08/01/2027?", "usar
-  “seguro próprio”?"; rótulo em `reviewOfferLabel`). Aplicar remonta o
+  “Não”?"; rótulo em `reviewOfferLabel`). Aplicar remonta o
   formulário a partir do snapshot, para ② e ④ não divergirem. **O que o
   cliente ignorou no ② não volta no ④**: a lista mora no fluxo (prop
   `ignoredSuggestions` do `ManualForm`, opcional; sem ela o formulário guarda a
@@ -1575,6 +1575,37 @@ carga → ③ Agentes e prazo → ④ Revisar e enviar. Com a flag desligada a t
 - **Sugestões de Particularidades** (`particularities-suggestions.ts`, puro,
   testado) são HIPÓTESE para testar com o cliente: palavras-chave, conservadoras,
   nunca preenchem sozinhas.
+- **Seguro do agente de cargas** (Orsi, 10/12/2026): no portal a pergunta é
+  "Deseja utilizar seguro do agente de cargas?" (`CLIENT_INSURANCE_QUESTION`,
+  só com `clientFacing`) e o recibo diz "Seguro do agente de cargas: Sim/Não".
+  O campo continua `insurance_required` no payload; o analista mantém "Seguro
+  Obrigatório".
+- **Começar de uma cotação frequente** (Vinicius, 10/12/2026): no ①, acima do
+  upload, até três cartões das cotações anteriores do cliente, agrupadas por
+  rota + modal + mercadoria e ordenadas por frequência
+  (`_shared/demo/frequent-quotations.ts`, puro e testado). Escolher marca o
+  cartão e não avança; o cartão só completa campo vazio do ② (o documento
+  vence e o que o cliente digitou fica), nunca valor nem peso (`CARD_FIELDS`
+  é lista de permissão). O exportador entra se o nome bater com um cadastrado.
+  Sem histórico o bloco não aparece; o painel de demonstração (seção interna
+  "Nova Cotação") simula esse cliente. Uso único lê "Última em DD/MM"; mais de
+  um, "Usada N vezes, última em DD/MM". As fixtures offline têm três
+  combinações FECHADA repetidas 4, 3 e 2 vezes (COT-2026-0023..0031,
+  `REPEATED_QUOTATIONS`), travadas em `offline-backend.test.ts`. Cada uma tem
+  um embarque JÁ CONCLUÍDO (EMB-2026-0016..0024), ver "Embarque concluído".
+- **Embarque concluído** (10/12/2026): o GE não tem estado de entrega, então o
+  concluído é `embarcado` + `concluded_at` (opcional em `PortalShipment`; só as
+  fixtures offline preenchem). `useMyShipments().shipments` é a carteira EM
+  ANDAMENTO e já vem sem eles: alertas, indicadores, mapa, Início, Central e
+  Inteligência nem os recebem. `concludedShipments` alimenta só o subtítulo e a
+  seção recolhida "Concluídos" de Meus Embarques; `allShipments` serve só para
+  VÍNCULO cotação -> embarque (Aprovadas, Visão geral de Cotações). Link do
+  detalhe por `shipmentDetailHref`, que abre o cenário `concluido` da prévia.
+  A versão integrada precisa de um estado terminal real no GE.
+- **Sugestão do seguro** ("Temos seguro próprio"): "Você escreveu que tem
+  seguro próprio. Responder “Não” ao seguro do agente de cargas?", com "Sim,
+  responder Não" (`acceptLabel`, opcional; as outras sugestões seguem com
+  "Usar") e "Ignorar". No ④: "Responder “Não” (seguro próprio)?".
 - **Agentes do ③**: os ativos de `GET /portal/agents`, divididos por
   `agent-route-history.ts` (ilustrativo, mesma semente `seededInt` da
   Inteligência, chaveada por agente + rota). A escolha vai no snapshot da

@@ -59,6 +59,9 @@ export const scenarios = [
   ['vencida', 'Previsão vencida · sem confirmação'],
   ['sem-dados', 'Embarque · informações incompletas'],
   ['chegada', 'Chegada confirmada · retirada'],
+  // Entregue e encerrado: todas as etapas feitas, nada pendente. É para onde
+  // levam os embarques concluídos (`concluded_at`) das fixtures offline.
+  ['concluido', 'Concluído · carga entregue'],
   // Aberto por PO, ainda sem cotacao vinculada. E o cenario que exercita a
   // Tela 9 da spec do novo embarque via PO (RQ-4): o chip "Sem cotacao
   // vinculada" e o card que oferece a vinculacao posterior.
@@ -455,6 +458,40 @@ export function createShipment(
     q.origin = 'A definir';
     q.destination = 'A definir';
   }
+  if (scenario === 'concluido') {
+    q.eta = '2026-09-08';
+    q.firstEta = '2026-09-08';
+    q.actual = true;
+    q.stage = journeySteps.length;
+    q.priority = false;
+    q.updated = '11/09/2026 às 16:20';
+    q.alerts = [];
+    q.documents = q.documents.map((d) => ({
+      ...d,
+      state: 'Aprovado',
+      file: d.file ?? 'CO-DEMO-083',
+      version: 'v1',
+    }));
+    q.events = [
+      {
+        id: 'delivered',
+        date: '11/09 · 16:20',
+        title: 'Carga entregue · embarque concluído',
+        detail: 'Entrega registrada pelo agente. Nenhuma pendência em aberto.',
+        type: 'Acompanhamento',
+        owner: 'Agente Demo',
+      },
+      {
+        id: 'arrived',
+        date: '08/09 · 06:15',
+        title: 'Chegada confirmada em Santos',
+        detail: 'Descarga e liberação concluídas na sequência.',
+        type: 'Acompanhamento',
+        owner: 'Tracking demonstrativo',
+      },
+      ...q.events.slice(2),
+    ];
+  }
   if (scenario === 'chegada') {
     q.eta = '2026-09-12';
     q.firstEta = '2026-09-12';
@@ -497,7 +534,17 @@ export function createShipment(
   return { ...shiftFixture(q, REVIEW_DAY, today), today };
 }
 
+/** Embarque encerrado: passou da última etapa da jornada. */
+export const isConcluded = (q: Pick<Shipment, 'stage'>) =>
+  q.stage >= journeySteps.length;
+
 export function arrivalState(q: Shipment, day = q.today) {
+  if (isConcluded(q))
+    return {
+      label: 'Carga entregue',
+      note: 'Embarque concluído. Nenhuma ação pendente.',
+      tone: 'success',
+    };
   if (q.actual && q.eta)
     return {
       label: 'Chegada confirmada ao porto',
@@ -530,6 +577,17 @@ export function arrivalState(q: Shipment, day = q.today) {
 }
 
 export function journeyGuidance(q: Shipment) {
+  if (isConcluded(q))
+    return {
+      phase: 'Embarque concluído',
+      summary: 'A carga foi entregue e o embarque está encerrado.',
+      next: 'Nada a fazer',
+      instruction:
+        'Nenhuma ação sua está pendente. Os documentos e o histórico continuam disponíveis para consulta.',
+      owner: '—',
+      action: 'Ver histórico',
+      alertId: null,
+    };
   if (!q.updated)
     return {
       phase: 'Aguardando informações',

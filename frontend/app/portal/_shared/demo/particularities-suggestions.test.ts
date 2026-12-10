@@ -46,11 +46,15 @@ test('dúvida sobre perigosa não sugere', () => {
   assert.deepEqual(suggestFromParticularities('Não sabemos se é perigosa'), []);
 });
 
-test('"seguro próprio" sugere não contratar seguro', () => {
+test('"seguro próprio" sugere não usar o seguro do agente de cargas', () => {
   const [s] = suggestFromParticularities('Temos seguro próprio.');
   assert.equal(s.field, 'insurance_required');
   assert.equal(s.value, 'false');
-  assert.equal(s.question, 'Marcar seguro: não contratar?');
+  assert.equal(
+    s.question,
+    'Você escreveu que tem seguro próprio. Responder “Não” ao seguro do agente de cargas?',
+  );
+  assert.equal(s.acceptLabel, 'Sim, responder Não');
 });
 
 test('texto sem nada a sugerir devolve lista vazia', () => {
@@ -101,7 +105,7 @@ test('o recibo do ④ oferece o valor de cada sugestão', () => {
   assert.deepEqual(all.map(reviewOfferLabel), [
     'usar 08/01/2027?',
     'usar “Não”?',
-    'usar “seguro próprio”?',
+    'Responder “Não” (seguro próprio)?',
   ]);
 });
 

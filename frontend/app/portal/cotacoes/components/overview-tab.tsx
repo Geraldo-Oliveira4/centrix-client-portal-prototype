@@ -32,7 +32,7 @@ import type {
   PortalQuotation,
   PortalQuotationsResponse,
 } from '@/types/portal';
-import type { PortalShipment } from '@/types/portal-shipment';
+import { shipmentDetailHref, type PortalShipment } from '@/types/portal-shipment';
 
 import {
   CLIENT_COMPANIES,
@@ -787,12 +787,13 @@ function ApprovedRow({
       </div>
       <div className="flex flex-none flex-col items-start gap-2">
         <span className={`${PILL} bg-brand-indigo-100 text-brand-indigo`}>
-          {shipmentStatus(shipment?.estado)}
+          {/* Concluído (demonstração, `concluded_at`): "Em trânsito" mentiria. */}
+          {shipment?.concluded_at ? 'Concluído' : shipmentStatus(shipment?.estado)}
         </span>
         <Link
           href={
             shipment
-              ? `/portal/embarques/${shipment.id}`
+              ? shipmentDetailHref(shipment)
               : '/portal/cotacoes?tab=aprovadas'
           }
           className={BTN_SOFT}
@@ -1085,7 +1086,8 @@ export function OverviewTab({
   const [clicked, setClicked] = useState<OverviewStage | null>(null);
   const [stored, setStored] = useState<unknown>(null);
   useEffect(() => setStored(readStoredStage()), []);
-  const { shipments } = useMyShipments();
+  // Vínculo cotação -> embarque: inclui os concluídos.
+  const { allShipments: shipments } = useMyShipments();
   const overrides = useDemoValue(IMPORTER_STORE_NAME, parseImporterOverrides);
   const notices = useDemoValue(
     QUOTATION_NOTICES_STORE_NAME,

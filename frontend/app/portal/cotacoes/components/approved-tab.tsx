@@ -18,7 +18,7 @@ import { useShipmentInstruction } from '@/hooks/use-shipment-instruction';
 import portal_api from '@/lib/portal-api';
 import { formatRoute, formatDate } from '@/lib/portal-formatters';
 import type { PortalQuotation } from '@/types/portal';
-import type { PortalShipment } from '@/types/portal-shipment';
+import { shipmentDetailHref, type PortalShipment } from '@/types/portal-shipment';
 import { openingStage } from '../lib/approved-model';
 import s from './history.module.css';
 
@@ -57,7 +57,8 @@ export function ApprovedTab({
     }
   }, [key]);
   const matches = (q: PortalQuotation) =>
-    shipments.shipments.filter((s) => s.quotation_id === q.id);
+    // Vínculo: concluído também conta como "embarque vinculado".
+    shipments.allShipments.filter((s) => s.quotation_id === q.id);
   const text = (value: string) =>
     value
       .normalize('NFD')
@@ -331,7 +332,7 @@ function ApprovedRow({
         {!unknown &&
           stage === 'linked' &&
           linked.map((shipment) => (
-            <Link key={shipment.id} href={`/portal/embarques/${shipment.id}`}>
+            <Link key={shipment.id} href={shipmentDetailHref(shipment)}>
               Ver embarque {shipment.referencia}
             </Link>
           ))}

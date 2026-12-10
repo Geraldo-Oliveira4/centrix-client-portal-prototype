@@ -24,6 +24,8 @@ export interface ParticularitySuggestion {
   value: string;
   /** A pergunta que a tela mostra. */
   question: string;
+  /** O texto do botão de aceitar, quando "Usar" não basta. */
+  acceptLabel?: string;
 }
 
 /** O que o formulário já tem, para não sugerir o que já está marcado. */
@@ -101,7 +103,10 @@ function insuranceSuggestion(text: string): ParticularitySuggestion | null {
     id: 'insurance_required:false',
     field: 'insurance_required',
     value: 'false',
-    question: 'Marcar seguro: não contratar?',
+    // Diz o que o cliente escreveu e o que vai acontecer, sem exigir que ele
+    // traduza "seguro próprio" para a resposta da pergunta (10/12/2026).
+    question: 'Você escreveu que tem seguro próprio. Responder “Não” ao seguro do agente de cargas?',
+    acceptLabel: 'Sim, responder Não',
   };
 }
 
@@ -121,23 +126,24 @@ export function suggestFromParticularities(
     .filter((s) => !ignored.has(s.id));
 }
 
-/** O valor sugerido, como o cliente o lê: "08/01/2027", "seguro próprio", "Não". */
+/** O valor sugerido, como o cliente o lê: "08/01/2027" ou "Não". */
 export function suggestionValueLabel(suggestion: ParticularitySuggestion): string {
   if (suggestion.field === 'data_limite_necessidade') {
     const [y, m, d] = suggestion.value.split('-');
     return `${d}/${m}/${y}`;
   }
-  if (suggestion.field === 'insurance_required') return 'seguro próprio';
   return 'Não';
 }
 
 /**
  * Como o recibo do passo ④ oferece a sugestão num campo vazio: "usar
- * 08/01/2027?", "usar “seguro próprio”?", "usar “Não”?". O texto curto é o
+ * 08/01/2027?" ou "usar “Não”?" (perigosa); o seguro diz de onde veio o Não:
+ * "Responder “Não” (seguro próprio)?". O texto curto é o
  * VALOR, não a pergunta do ②: ao lado do rótulo do campo, a pergunta inteira
  * repetiria o nome dele.
  */
 export function reviewOfferLabel(suggestion: ParticularitySuggestion): string {
+  if (suggestion.field === 'insurance_required') return 'Responder “Não” (seguro próprio)?';
   const value = suggestionValueLabel(suggestion);
   return suggestion.field === 'data_limite_necessidade' ? `usar ${value}?` : `usar “${value}”?`;
 }

@@ -9,10 +9,11 @@
 
 import useSWR from 'swr';
 import portal_api from '@/lib/portal-api';
-import type {
-  PortalShipment,
-  PortalShipmentDetail,
-  PortalShipmentList,
+import {
+  isConcludedShipment,
+  type PortalShipment,
+  type PortalShipmentDetail,
+  type PortalShipmentList,
 } from '@/types/portal-shipment';
 
 const BASE_URL = '/portal/shipments';
@@ -29,11 +30,22 @@ const detailFetcher = async (url: string): Promise<PortalShipmentDetail> => {
 
 export const useMyShipments = () => {
   const { data, error, mutate } = useSWR<PortalShipmentList>(BASE_URL, listFetcher);
+  const all = (data?.items ?? []) as PortalShipment[];
   return {
-    shipments: (data?.items ?? []) as PortalShipment[],
+    // EM ANDAMENTO. Embarque concluído (`concluded_at`) fica de fora de
+    // propósito: esta é a carteira que alertas, indicadores, mapa, Início e
+    // Central leem, e nenhum deles deve vê-lo. Um ponto de corte só, em vez de
+    // um filtro em cada tela.
+    shipments: all.filter((s) => !isConcludedShipment(s)),
+    /** Encerrados: só Meus Embarques os lista, à parte. */
+    concludedShipments: all.filter(isConcludedShipment),
+    /** Todos, para VÍNCULO (cotação -> embarque), nunca para contar "em andamento". */
+    allShipments: all,
     // Counts per state, computed backend-side. This is the only summary the
     // stored data supports — the GE control-tower KPIs (SLA em risco,
     // documentos pendentes) have no backing column and are not surfaced.
+    // `by_estado` e `total` vêm do backend e contam a carteira inteira,
+    // concluídos inclusive.
     byEstado: data?.by_estado ?? {},
     total: data?.total ?? 0,
     isLoading: !error && !data,

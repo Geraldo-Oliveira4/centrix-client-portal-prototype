@@ -297,7 +297,9 @@ export function SubmitBlockedNote({
  * todas" is secondary: the only orange on the step is "Continuar".
  */
 export function ObservationSuggestions<
-  T extends { id: string; question: string },
+  // `acceptLabel`: the accept button's text when "Usar" would not read
+  // (portal insurance: "Sim, responder Não").
+  T extends { id: string; question: string; acceptLabel?: string },
 >({
   suggestions,
   onUse,
@@ -360,7 +362,7 @@ export function ObservationSuggestions<
                 className="min-h-9 font-semibold text-brand-indigo"
                 onClick={() => onUse(suggestion)}
               >
-                Usar
+                {suggestion.acceptLabel ?? 'Usar'}
               </Button>
               <Button
                 type="button"

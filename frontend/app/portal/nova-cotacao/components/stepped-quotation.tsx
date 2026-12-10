@@ -23,15 +23,23 @@
 // recibo), e o ② começa pelas perguntas pendentes (`questionsFirst` do
 // formulário), com o resto recolhido em "Conferir o que a IA leu".
 //
+// "Começar de uma cotação frequente" (10/12/2026, Vinicius: "tem que ser
+// touchless"): no ①, até três cartões montados das cotações anteriores do
+// cliente (`frequent-quotations.ts`, puro e testado). Escolher um NÃO avança:
+// marca o cartão, e os campos vazios do ② são completados por ele quando o
+// cliente lê os documentos ou segue sem eles. Documento vence o cartão, o
+// cartão só preenche campo vazio, e valor e peso nunca vêm dele.
+//
 // O formulário fica MONTADO (escondido) nos passos ③ e ④: equipamentos,
 // volumes, cargas extras e anexos são estado interno dele, e desmontá-lo para
 // voltar no "Editar" exigiria reconstruir tudo isso de um snapshot.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'react-toastify';
-import { ArrowRight, FileCheck2, FileText, History, Loader2 } from 'lucide-react';
+import { ArrowRight, Check, FileCheck2, FileText, History, Loader2, Repeat } from 'lucide-react';
 
 import { Button, Progress } from '@/components/ui';
+import { cn } from '@/lib/utils';
 import {
   ManualForm,
   buildManualQuotationPayload,
@@ -42,6 +50,12 @@ import {
 import { FIELD_BLOCKS_SUMMARY_ID, fieldAnchor } from '@/app/cotacao/nova-cotacao/components/field-blocks';
 import { UploadZone } from '@/app/cotacao/nova-cotacao/components/upload-zone';
 import { PortalExporterSelect } from '@/app/portal/components/portal-exporter-select';
+import { useMyExporters } from '@/hooks/use-portal-exporters';
+import {
+  applyFrequentQuotation,
+  type FrequentQuotation,
+} from '@/app/portal/_shared/demo/frequent-quotations';
+import { normalize as normalizeName } from '@/app/portal/_shared/history-match';
 import { QUOTATION_HELP } from '@/app/portal/_shared/quotation-help';
 import { evaluateHardblocks } from '@/app/portal/_shared/demo/quotation-hardblocks';
 import {
@@ -186,6 +200,7 @@ export function SteppedQuotation({
   onValuesChange,
   historyNotice,
   directClose,
+  frequent = [],
 }: {
   /** Operação Freitas: há leitura de documentos. SaaS puro: não há. */
   autoFill: boolean;
@@ -198,6 +213,8 @@ export function SteppedQuotation({
   historyNotice?: React.ReactNode;
   /** "Já embarca sempre com o mesmo agente?": só no passo ①. */
   directClose?: React.ReactNode;
+  /** Até três cotações frequentes do cliente; vazio = o bloco não aparece. */
+  frequent?: FrequentQuotation[];
 }) {
   const [steps, setSteps] = useState<StepState>(INITIAL_STEP_STATE);
   const [uploadFiles, setUploadFiles] = useState<File[]>([]);
@@ -220,6 +237,19 @@ export function SteppedQuotation({
   const [bounced, setBounced] = useState(false);
   // Bumped by "Editar" (④): unfolds the full form of ② before the scroll.
   const [openSignal, setOpenSignal] = useState(0);
+  // The frequent quotation chosen in ①, and the one already poured into ②.
+  const [chosenCard, setChosenCard] = useState<FrequentQuotation | null>(null);
+  const [appliedCardId, setAppliedCardId] = useState<string | null>(null);
+  // What the mounted form holds right now: the card must not overwrite it.
+  const liveValues = useRef<Partial<ManualFormValues>>({});
+  const handleValuesChange = useCallback(
+    (values: Partial<ManualFormValues>) => {
+      liveValues.current = values;
+      onValuesChange(values);
+    },
+    [onValuesChange],
+  );
+  const { exporters } = useMyExporters();
   const savedDraft = useDemoValue(DRAFT_KEY, parseSavedDraft);
   const offline = useOfflineStatus().status === 'offline';
 
@@ -299,11 +329,40 @@ export function SteppedQuotation({
     } satisfies SavedDraft);
 
   // ── ① Documentos ────────────────────────────────────────────────────────
-  const openDataStep = (values: Record<string, string | string[]>) => {
-    const base = snapshot ?? formInitial;
-    setFormInitial({ ...base, values: { ...base.values, ...(values as Partial<ManualFormValues>) } });
+  /**
+   * The card's exporter, when the client has not picked one and the card's
+   * name matches one of their registered exporters. Never creates one.
+   */
+  const adoptCardExporter = (card: FrequentQuotation | null) => {
+    if (!card?.exporterName || exporter) return;
+    const wanted = normalizeName(card.exporterName);
+    const match = exporters.find((item) => normalizeName(item.name) === wanted);
+    if (match) setExporter(match);
+  };
+
+  /**
+   * Remounts ② with `current` + the documents (which win, as before) + the
+   * chosen card on whatever is still empty.
+   */
+  const pourIntoForm = (
+    base: ManualFormDraft,
+    current: Partial<ManualFormValues>,
+    documents: Record<string, string | string[]>,
+  ) => {
+    const withDocuments = { ...(initialValues ?? {}), ...current, ...(documents as Partial<ManualFormValues>) };
+    setFormInitial({
+      ...base,
+      values: applyFrequentQuotation(withDocuments, chosenCard, documents),
+    });
     setFormKey((key) => key + 1);
     setFormMounted(true);
+    setAppliedCardId(chosenCard?.id ?? null);
+    adoptCardExporter(chosenCard);
+  };
+
+  const openDataStep = (values: Record<string, string | string[]>) => {
+    const base = snapshot ?? formInitial;
+    pourIntoForm(base, formMounted ? { ...base.values, ...liveValues.current } : base.values, values);
     const result = advance(steps, 0);
     goTo(result.state);
   };
@@ -327,6 +386,12 @@ export function SteppedQuotation({
 
   const skipDocuments = () => {
     if (formMounted) {
+      // A card chosen after coming back to ①: pour it into what the form
+      // holds now, without touching anything already filled.
+      if (chosenCard && chosenCard.id !== appliedCardId) {
+        const base = snapshot ?? formInitial;
+        pourIntoForm(base, { ...base.values, ...liveValues.current }, read?.values ?? {});
+      }
       goTo(advance(steps, 0).state);
       return;
     }
@@ -423,6 +488,7 @@ export function SteppedQuotation({
   };
 
   const stepNumber = QUOTATION_STEPS.indexOf(steps.current) + 1;
+  const appliedCard = appliedCardId && chosenCard?.id === appliedCardId ? chosenCard : null;
 
   // Campo em branco com sugestão em Particularidades (data de chegada,
   // perigosa, seguro): o recibo oferece a sugestão em vez de um "não
@@ -496,6 +562,9 @@ export function SteppedQuotation({
               saved={formMounted ? null : savedDraft}
               onResume={resumeDraft}
               onDiscard={() => setDemoValue(DRAFT_KEY, null)}
+              frequent={frequent}
+              chosen={chosenCard}
+              onChoose={(card) => setChosenCard((current) => (current?.id === card.id ? null : card))}
             />
             {directClose}
           </>
@@ -534,11 +603,24 @@ export function SteppedQuotation({
                 openSignal,
                 notice: historyNotice,
                 sourceLine:
-                  read && read.sources.length > 0 ? (
-                    <p className="flex flex-wrap items-center gap-1.5 text-sm text-foreground/75">
-                      <FileCheck2 aria-hidden="true" className="h-4 w-4 shrink-0 text-portal-neutral" />
-                      Lido de {read.sources.join(', ')}
-                    </p>
+                  (read && read.sources.length > 0) || appliedCard ? (
+                    <div className="space-y-1">
+                      {read && read.sources.length > 0 && (
+                        <p className="flex flex-wrap items-center gap-1.5 text-sm text-foreground/75">
+                          <FileCheck2 aria-hidden="true" className="h-4 w-4 shrink-0 text-portal-neutral" />
+                          Lido de {read.sources.join(', ')}
+                        </p>
+                      )}
+                      {appliedCard && (
+                        <p className="flex items-start gap-1.5 text-sm text-foreground/75">
+                          <Repeat aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-portal-neutral" />
+                          <span className="min-w-0">
+                            Campos vazios completados com a cotação frequente {appliedCard.route} ·{' '}
+                            {appliedCard.product}. Valores e pesos são deste embarque.
+                          </span>
+                        </p>
+                      )}
+                    </div>
                   ) : undefined,
               }}
               hideDesiredDeadline
@@ -556,7 +638,7 @@ export function SteppedQuotation({
                 )
               }
               clientFacing
-              onValuesChange={onValuesChange}
+              onValuesChange={handleValuesChange}
               helpTips={QUOTATION_HELP}
               multiCargo
               exporterSection={
@@ -610,6 +692,9 @@ function DocumentsStep({
   saved,
   onResume,
   onDiscard,
+  frequent,
+  chosen,
+  onChoose,
 }: {
   autoFill: boolean;
   files: File[];
@@ -622,6 +707,9 @@ function DocumentsStep({
   saved: SavedDraft | null;
   onResume: (saved: SavedDraft) => void;
   onDiscard: () => void;
+  frequent: FrequentQuotation[];
+  chosen: FrequentQuotation | null;
+  onChoose: (card: FrequentQuotation) => void;
 }) {
   return (
     <div className="space-y-4">
@@ -650,6 +738,10 @@ function DocumentsStep({
             </Button>
           </span>
         </div>
+      )}
+
+      {frequent.length > 0 && (
+        <FrequentQuotations frequent={frequent} chosen={chosen} onChoose={onChoose} autoFill={autoFill} />
       )}
 
       {!autoFill ? (
@@ -695,7 +787,11 @@ function DocumentsStep({
           )}
           <div className="flex flex-wrap items-center justify-end gap-2">
             <Button type="button" variant="ghost" onClick={onSkip} disabled={reading}>
-              {alreadyRead ? 'Continuar sem ler de novo' : 'Preencher sem documentos'}
+              {alreadyRead
+                ? 'Continuar sem ler de novo'
+                : chosen
+                  ? 'Continuar sem documentos'
+                  : 'Preencher sem documentos'}
             </Button>
             <Button type="button" onClick={onRead} disabled={!files.length || reading}>
               {reading ? 'Lendo…' : 'Ler documentos e continuar'}
@@ -704,5 +800,69 @@ function DocumentsStep({
         </>
       )}
     </div>
+  );
+}
+
+/**
+ * "Começar de uma cotação frequente": até três cartões, acima do upload.
+ * Discreto, no desenho dos passos (borda fina, sem caixa colorida); empilham
+ * em uma coluna abaixo de `sm`, então não há rolagem lateral no celular.
+ */
+function FrequentQuotations({
+  frequent,
+  chosen,
+  onChoose,
+  autoFill,
+}: {
+  frequent: FrequentQuotation[];
+  chosen: FrequentQuotation | null;
+  onChoose: (card: FrequentQuotation) => void;
+  autoFill: boolean;
+}) {
+  return (
+    <section aria-labelledby="cotacao-frequente-titulo" className="space-y-2">
+      <h3 id="cotacao-frequente-titulo" className="text-base font-semibold text-foreground">
+        Começar de uma cotação frequente
+      </h3>
+      <ul className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+        {frequent.map((card) => {
+          const selected = chosen?.id === card.id;
+          return (
+            <li key={card.id} className="min-w-0">
+              <button
+                type="button"
+                aria-pressed={selected}
+                onClick={() => onChoose(card)}
+                className={cn(
+                  'flex h-full w-full min-w-0 flex-col items-start gap-1 rounded-lg border bg-card px-4 py-3 text-left transition-colors hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                  selected ? 'border-brand-indigo-800 ring-1 ring-brand-indigo-800' : 'border-border',
+                )}
+              >
+                <span className="flex w-full items-start justify-between gap-2">
+                  <span className="min-w-0 break-words text-sm font-medium text-foreground">{card.route}</span>
+                  {selected && (
+                    <span className="inline-flex shrink-0 items-center gap-1 text-[13px] font-medium text-brand-indigo">
+                      <Check aria-hidden="true" className="h-4 w-4" />
+                      Escolhida
+                    </span>
+                  )}
+                </span>
+                <span className="min-w-0 break-words text-sm text-foreground/75">
+                  {card.modal} · {card.product}
+                </span>
+                <span className="text-[13px] text-portal-neutral">{card.usage}</span>
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+      <p role="status" className="text-[13px] text-foreground/75">
+        {chosen
+          ? autoFill
+            ? 'Os campos vazios do próximo passo vêm desta cotação; o que os documentos trouxerem vale mais. Valores e pesos você informa. Envie a invoice e o packing list abaixo.'
+            : 'Os campos vazios do próximo passo vêm desta cotação. Valores e pesos você informa.'
+          : 'Escolha uma para não digitar rota, modal e mercadoria de novo.'}
+      </p>
+    </section>
   );
 }

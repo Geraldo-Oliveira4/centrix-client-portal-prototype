@@ -96,7 +96,7 @@ export const SNAPSHOT_FIELD_LABELS: Record<SnapshotField, string> = {
   cargo: 'Equipamentos e volumes',
   declared_value_currency: 'Moeda do valor da carga',
   declared_value: 'Valor da carga',
-  insurance_required: 'Seguro obrigatório',
+  insurance_required: 'Seguro do agente de cargas',
   data_prontidao: 'Prontidão da carga',
   data_limite_necessidade: 'Chegada necessária',
   desired_deadline: 'Prazo de resposta',

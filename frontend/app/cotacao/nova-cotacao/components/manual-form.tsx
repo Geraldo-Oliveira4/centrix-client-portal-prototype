@@ -93,6 +93,8 @@ import {
 } from '@/app/portal/_shared/demo/quotation-cargos';
 import { ExtraCargoCard } from './extra-cargo-card';
 
+/** The insurance question as the portal client reads it (Orsi, 10/12/2026). */
+export const CLIENT_INSURANCE_QUESTION = 'Deseja utilizar seguro do agente de cargas?';
 function formatBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
@@ -305,6 +307,7 @@ export interface ObservationSuggestion {
   field: 'data_limite_necessidade' | 'carga_perigosa' | 'insurance_required';
   value: string;
   question: string;
+  acceptLabel?: string;
 }
 
 export type ManualFormHelpField =
@@ -1153,9 +1156,12 @@ export function ManualForm({ clientId, onQuotationCreated, disabled, clientDna, 
       name="insurance_required"
       render={({ field }) => (
         <FormItem id={fieldAnchor('insurance_required')}>
-          <FormLabel>Seguro Obrigatório</FormLabel>
+          {/* Portal (Orsi, 10/12/2026): the client is asked whether to use the
+              freight agent's insurance. Same field (`insurance_required`) and
+              same payload; the analyst screen keeps its label. */}
+          <FormLabel>{clientFacing ? CLIENT_INSURANCE_QUESTION : 'Seguro Obrigatório'}</FormLabel>
           {clientFacing ? (
-              <SegmentedChoice label="Seguro obrigatório" options={YES_NO_OPTIONS} value={field.value || undefined} onChange={field.onChange} />
+              <SegmentedChoice label={CLIENT_INSURANCE_QUESTION} options={YES_NO_OPTIONS} value={field.value || undefined} onChange={field.onChange} />
             ) : (
             <Select onValueChange={field.onChange} value={field.value}>
             <FormControl>

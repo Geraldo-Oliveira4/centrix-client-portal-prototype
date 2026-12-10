@@ -77,6 +77,16 @@ const INTERNAL_SECTIONS: DemoSection[] =
           ),
         },
         {
+          id: 'nova-cotacao',
+          title: 'Nova Cotação',
+          description: 'O histórico das cotações frequentes do passo 1.',
+          Content: dynamic(() =>
+            import('./demo-section-nova-cotacao').then(
+              (m) => m.NovaCotacaoSection,
+            ),
+          ),
+        },
+        {
           id: 'embarque-po',
           title: 'Embarque via PO',
           description: 'A revisão da Freitas na abertura do embarque.',
