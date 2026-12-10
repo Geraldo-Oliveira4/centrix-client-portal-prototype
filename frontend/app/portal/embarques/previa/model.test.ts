@@ -8,6 +8,8 @@ import {
   submitDocument,
   approveBooking,
   journeyGuidance,
+  isConcluded,
+  journeySteps,
 } from './model.ts';
 
 test('aprovar booking transfere a orientação ao agente sem confirmar coleta ou partida', () => {
@@ -129,4 +131,17 @@ test('relógio injetado: previsão vencida e orientação são relativas ao hoje
     booking.alerts.find((a) => a.kind === 'booking')!.detail,
     /de 10 para 13 nov\./,
   );
+});
+
+test('cenário concluído: todas as etapas feitas, sem ocorrência nem documento pendente', () => {
+  const q = createShipment('concluido', '2026-12-10');
+  assert.ok(isConcluded(q));
+  assert.equal(q.stage, journeySteps.length);
+  assert.equal(q.alerts.length, 0);
+  assert.ok(q.documents.every((d) => d.state === 'Aprovado'));
+  assert.ok(q.actual && q.eta! < q.today);
+  assert.equal(arrivalState(q).label, 'Carga entregue');
+  assert.equal(journeyGuidance(q).phase, 'Embarque concluído');
+  assert.equal(journeyGuidance(q).alertId, null);
+  assert.ok(!isConcluded(createShipment('chegada')));
 });

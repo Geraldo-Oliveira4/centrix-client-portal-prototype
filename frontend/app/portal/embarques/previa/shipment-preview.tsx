@@ -342,7 +342,7 @@ export default function ShipmentPreview({
                 +{pos.length - 1} PO
               </button>
             )}
-            <span className={s.stage}>{steps[q.stage]}</span>
+            <span className={s.stage}>{steps[q.stage] ?? 'Concluído'}</span>
             {/* Tela 9: o chip "Sem cotacao vinculada" ao lado do estado. */}
             {scenario === 'sem-cotacao' && !linkedQuotation && (
               <NoQuotationChip long />
@@ -489,7 +489,7 @@ export default function ShipmentPreview({
             <p>{guidance.summary}</p>
             {showSources && (
               <div className={s.sourceNote}>
-                <strong>{journeySteps[q.stage].source}</strong>
+                <strong>{journeySteps[q.stage]?.source ?? 'Centrix'}</strong>
                 <span>
                   Estado demonstrativo. Confirmação física depende de evento;
                   aprovação não avança coleta ou partida.
@@ -555,7 +555,11 @@ export default function ShipmentPreview({
                       ? scenario === 'sem-dados'
                         ? 'Data não informada'
                         : at('28 ago.')
-                      : index < q.stage
+                      : index < q.stage && index > 3
+                        ? index === 4
+                          ? shortDate(q.eta)
+                          : 'Registrado'
+                        : index < q.stage
                         ? at(['', '01 set.', '02 set.', '03 set.'][index])
                         : index === 4
                           ? `${q.actual ? '' : 'Prev. '}${shortDate(q.eta)}`
@@ -586,7 +590,9 @@ export default function ShipmentPreview({
         <div className={s.journeyFoot}>
           <span>
             <span className={s.dot} />
-            {q.stage === 3
+            {q.stage >= steps.length
+              ? 'Carga entregue. Embarque concluído, sem pendências.'
+              : q.stage === 3
               ? 'Em trânsito internacional. Próximo marco: chegada ao porto.'
               : q.stage === 4
                 ? 'Chegada confirmada. Próximo marco físico: descarga.'
@@ -598,12 +604,15 @@ export default function ShipmentPreview({
                     : 'Aguardando definição do booking. Partida não confirmada.'
                   : 'Aguardando informações para acompanhar o embarque.'}
           </span>
-          <button
-            className={s.textButton}
-            onClick={() => open({ kind: 'update' })}
-          >
-            Solicitar atualização <ArrowRight size={14} />
-          </button>
+          {/* Concluído: não há o que atualizar. */}
+          {q.stage < steps.length && (
+            <button
+              className={s.textButton}
+              onClick={() => open({ kind: 'update' })}
+            >
+              Solicitar atualização <ArrowRight size={14} />
+            </button>
+          )}
         </div>
       </section>
 

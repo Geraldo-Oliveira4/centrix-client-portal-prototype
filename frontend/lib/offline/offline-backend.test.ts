@@ -14,6 +14,8 @@ import {
   OFFLINE_UPLOAD_REFUSAL,
 } from './offline-backend.ts';
 import { frequentQuotations } from '../../app/portal/_shared/demo/frequent-quotations.ts';
+import { isConcludedShipment } from '../../types/portal-shipment.ts';
+import { buildShipmentIndicators } from '../../app/portal/embarques/lib/shipment-indicators.ts';
 
 const TODAY = '2026-11-12';
 const backend = () => createOfflineBackend(buildOfflineFixtures(TODAY));
@@ -51,7 +53,9 @@ test('troca de fonte: as rotas de leitura do portal respondem no formato da API'
     items: { id: string }[];
     total: number;
   };
-  assert.equal(shipments.total, 15);
+  // 24: os 15 da prévia + os 9 concluídos das cotações repetidas (a carteira
+  // em andamento continua com 15: `useMyShipments` separa os concluídos).
+  assert.equal(shipments.total, 24);
   const detail = b.handle('GET', `/portal/shipments/${shipments.items[0].id}`)
     .data as { shipment: { containers: unknown[] } };
   assert.ok(Array.isArray(detail.shipment.containers));
@@ -307,6 +311,54 @@ test('cotações repetidas: três combinações FECHADA usadas 4, 3 e 2 vezes no
     }
     // Referências únicas em toda a fixture.
     const refs = quotations.map((q) => q.reference);
+    assert.equal(new Set(refs).size, refs.length);
+  }
+});
+
+test('embarques concluídos das cotações repetidas: vinculados, datas encadeadas e fora da carteira em andamento', () => {
+  for (const today of ['2026-11-12', '2026-12-10']) {
+    const { quotations, shipments } = buildOfflineFixtures(today);
+    const concluded = shipments.filter(isConcludedShipment);
+    const active = shipments.filter((s) => !isConcludedShipment(s));
+    assert.equal(concluded.length, 9);
+    // A carteira em andamento é exatamente a de antes.
+    assert.deepEqual(
+      active.map((s) => s.id),
+      buildPreviewData(today).items.map((s) => s.id),
+    );
+
+    const repeated = quotations.filter((q) => /^COT-2026-00(2[3-9]|3[01])$/.test(q.reference));
+    assert.equal(repeated.length, 9);
+    for (const q of repeated) {
+      const linked = shipments.filter((s) => s.quotation_id === q.id);
+      assert.equal(linked.length, 1, q.reference);
+      const s = linked[0];
+      assert.ok(isConcludedShipment(s), q.reference);
+      assert.equal(s.client_reference, q.client_reference);
+      assert.equal(s.modal, q.modal);
+      assert.equal(s.estado, 'embarcado');
+      const t = s.tracking!;
+      const day = (iso: string | null | undefined) => (iso ?? '').slice(0, 10);
+      // cotação aberta < fechada = embarque aberto < chegada < liberação < entrega < hoje
+      assert.ok(day(q.created_at) < day(q.closed_at), q.reference);
+      assert.equal(s.created_at, q.closed_at);
+      assert.ok(day(s.created_at) < day(t.current_eta), q.reference);
+      assert.ok(day(t.current_eta) < day(t.last_milestone_at), q.reference);
+      assert.ok(day(t.last_milestone_at) < day(s.concluded_at), q.reference);
+      assert.ok(day(s.concluded_at) < today, q.reference);
+      assert.equal(t.eta_is_actual, true);
+      assert.equal(t.first_eta, t.current_eta);
+      assert.equal(t.is_mock, true);
+    }
+
+    // Nenhum concluído pede atenção: nem atraso, nem previsão, nem exceção.
+    const groups = buildShipmentIndicators(shipments, [], new Date(today + 'T12:00:00Z'));
+    for (const s of concluded) {
+      for (const key of ['delayed', 'upcoming', 'no_forecast', 'exception'] as const) {
+        assert.ok(!groups[key].has(s.id), `${s.referencia} em ${key}`);
+      }
+    }
+    const refs = shipments.map((s) => s.referencia);
     assert.equal(new Set(refs).size, refs.length);
   }
 });

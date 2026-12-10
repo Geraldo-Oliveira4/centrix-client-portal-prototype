@@ -110,7 +110,8 @@ test('rede caída (porta fechada) vira dados de exemplo', async () => {
   await server.close();
   const { api, status } = client(`http://127.0.0.1:${port}`, ONLINE);
   const res = await api.get('/portal/shipments');
-  assert.equal(res.data.total, 15);
+  // 15 em andamento + 9 concluídos (cotações repetidas da Nova Cotação).
+  assert.equal(res.data.total, 24);
   assert.equal(status().status, 'offline');
 });
 

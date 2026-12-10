@@ -25,6 +25,7 @@ import { flattenQuotations } from '../inteligencia/lib/intel-helpers';
 import { ShipmentMapWorkspace } from './components/shipment-map-workspace';
 import { ShipmentUpdatesFeed } from './components/shipment-updates-feed';
 import { ShipmentListTab } from './components/shipment-list-tab';
+import { ConcludedShipments } from './components/concluded-shipments';
 
 import {
   SHIPMENT_FILTERS,
@@ -56,7 +57,14 @@ const isShipmentFilterKey = (value: string | null): value is ShipmentFilterKey =
 function PortalEmbarquesContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const { shipments: apiShipments, isLoading, isError } = useMyShipments();
+  // `shipments` é a carteira EM ANDAMENTO; os concluídos vêm à parte e só
+  // aparecem no total do cabeçalho e na seção "Concluídos" do fim da tela.
+  const {
+    shipments: apiShipments,
+    concludedShipments,
+    isLoading,
+    isError,
+  } = useMyShipments();
   const quotationReleased = usePortalModuleReleased('cotacao');
   // EMBARQUE VIA PO. `useShipmentsWithPo` devolve o MESMO array quando a flag
   // esta desligada ou nao ha overlay, entao a tela inteira continua identica
@@ -126,15 +134,20 @@ function PortalEmbarquesContent() {
 
   if (isError) return <PortalLoadError />;
 
+  const concludedCount = concludedShipments.length;
+  const concludedNote =
+    concludedCount > 0
+      ? ` ${concludedCount} ${concludedCount === 1 ? 'concluído' : 'concluídos'}.`
+      : '';
   const subtitle = isLoading
     ? undefined
     : shipments.length === 0
-      ? 'Nenhum embarque em andamento.'
+      ? `Nenhum embarque em andamento.${concludedNote}`
       : `${shipments.length} ${
           shipments.length === 1
             ? 'embarque em acompanhamento'
             : 'embarques em acompanhamento'
-        }.`;
+        }.${concludedNote}`;
 
   return (
     <div className="space-y-9">
@@ -270,6 +283,13 @@ function PortalEmbarquesContent() {
             <ShipmentUpdatesFeed shipments={shipments} />
           </TabsContent>
         </Tabs>
+      )}
+
+      {!isLoading && (
+        <ConcludedShipments
+          shipments={concludedShipments}
+          quotations={flattenQuotations(quotationsData)}
+        />
       )}
 
       <NewShipmentDialog

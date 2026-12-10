@@ -505,9 +505,17 @@ function airProposal(p: PortalProposal): PortalProposal {
 // Nova Cotação mostrar frequência: três combinações de rota + modal +
 // mercadoria, usadas 4, 3 e 2 vezes, todas FECHADA e espalhadas nos últimos 90
 // dias. Nenhuma delas repete uma combinação que já existe acima, então as
-// contagens são exatas. Não têm embarque (o histórico de Meus Embarques não
-// mudou) e aparecem em Aprovadas, no Histórico e na soma de Economia. Tudo
-// fictício. Referências 0023..0031, fora da faixa das criadas offline (0100+).
+// contagens são exatas. Aparecem em Aprovadas, no Histórico e na soma de
+// Economia. Tudo fictício. Referências 0023..0031, fora da faixa das criadas
+// offline (0100+).
+//
+// Cada uma tem um embarque JÁ CONCLUÍDO (EMB-2026-0016..0024, `concluded_at`),
+// com as datas encadeadas a partir da cotação: fechada 3 dias depois de
+// aberta, embarque aberto no fechamento, partida, chegada, liberação e entrega
+// (`TIMELINE`, por modal). Por isso nenhuma cotação é recente demais para a
+// carga já ter chegado: as marítimas têm 52 dias ou mais, a aérea mais recente,
+// 16. O hook `useMyShipments` tira os concluídos da carteira "em andamento", e
+// alertas, indicadores, mapa, Início e Central não os veem.
 interface RepeatedQuotationSpec {
   product: string;
   modal: 'MARITIMO' | 'AEREO';
@@ -534,7 +542,7 @@ const REPEATED_QUOTATIONS: RepeatedQuotationSpec[] = [
     insurance: false,
     exporter: 'Fornecedor Exemplo Ásia',
     observations: 'Chapas amarradas em fardos; não empilhar mais de dois.',
-    createdDaysAgo: [84, 58, 31, 9],
+    createdDaysAgo: [88, 76, 64, 52],
   },
   {
     product: 'Equipamentos eletrônicos',
@@ -547,7 +555,7 @@ const REPEATED_QUOTATIONS: RepeatedQuotationSpec[] = [
     insurance: true,
     exporter: 'Fornecedor Exemplo Ásia',
     observations: null,
-    createdDaysAgo: [76, 44, 16],
+    createdDaysAgo: [70, 41, 16],
   },
   {
     product: 'Fios têxteis',
@@ -559,14 +567,33 @@ const REPEATED_QUOTATIONS: RepeatedQuotationSpec[] = [
     insurance: true,
     exporter: 'Fornecedor Exemplo Europa',
     observations: null,
-    createdDaysAgo: [63, 24],
+    createdDaysAgo: [80, 55],
   },
 ];
 
-function buildRepeatedQuotations(today: string): PortalQuotation[] {
+/**
+ * Dias, contados do FECHAMENTO da cotação, até cada marco do embarque
+ * concluído. Marítimo: ~30 dias de mar; aéreo: 3 dias de voo.
+ */
+const TIMELINE: Record<'MARITIMO' | 'AEREO', {
+  departure: number;
+  arrival: number;
+  available: number;
+  concluded: number;
+}> = {
+  MARITIMO: { departure: 7, arrival: 37, available: 40, concluded: 44 },
+  AEREO: { departure: 4, arrival: 7, available: 8, concluded: 10 },
+};
+
+function buildRepeatedHistory(today: string): {
+  quotations: PortalQuotation[];
+  shipments: PortalShipmentDetail[];
+} {
   const date = (offset: number) => addDays(today, offset);
   let ref = 23;
-  return REPEATED_QUOTATIONS.flatMap((spec) =>
+  let shipmentRef = 16;
+  const shipments: PortalShipmentDetail[] = [];
+  const quotations = REPEATED_QUOTATIONS.flatMap((spec) =>
     spec.createdDaysAgo.map((daysAgo) => {
       const id = 'offline-quote-' + ref;
       const reference = 'COT-2026-' + String(ref).padStart(4, '0');
@@ -574,7 +601,42 @@ function buildRepeatedQuotations(today: string): PortalQuotation[] {
         ...winningProposal(id, ref, today),
         received_at: date(-daysAgo + 1) + 'T12:00:00Z',
       };
-      const closedAt = date(-daysAgo + 3) + 'T12:00:00Z';
+      const closedDay = -daysAgo + 3;
+      const closedAt = date(closedDay) + 'T12:00:00Z';
+      const t = TIMELINE[spec.modal];
+      const at = (offset: number) => date(closedDay + offset);
+      shipments.push({
+        id: 'offline-shipment-concluded-' + ref,
+        referencia: 'EMB-2026-' + String(shipmentRef).padStart(4, '0'),
+        client_reference: 'PO-' + (4581 + ref),
+        // O GE para em `embarcado`; o encerramento é `concluded_at`.
+        estado: 'embarcado',
+        incoterm: spec.incoterm,
+        modal: spec.modal,
+        tipo_embarque: spec.tipoEmbarque,
+        tipo_despacho: 'DIRETO',
+        carga_urgente: false,
+        agente_nome: winner.agent?.name ?? 'Agente Demo',
+        quotation_id: id,
+        created_at: closedAt,
+        updated_at: at(t.concluded) + 'T12:00:00Z',
+        tracking: {
+          first_eta: at(t.arrival),
+          current_eta: at(t.arrival),
+          eta_is_actual: true,
+          data_status: 'COMPLETE',
+          last_milestone: 'AVAILABLE',
+          last_milestone_at: at(t.available) + 'T12:00:00Z',
+          is_mock: true,
+        },
+        concluded_at: at(t.concluded) + 'T12:00:00Z',
+        agente: winner.agent
+          ? { id: winner.agent.id, nome: winner.agent.name }
+          : { id: 'agent-demo', nome: 'Agente Demo' },
+        containers: [],
+        observacao: null,
+      });
+      shipmentRef += 1;
       ref += 1;
       return {
         ...blankQuotation(),
@@ -607,6 +669,7 @@ function buildRepeatedQuotations(today: string): PortalQuotation[] {
       } as PortalQuotation;
     }),
   );
+  return { quotations, shipments };
 }
 
 export interface OfflineFixtures {
@@ -731,7 +794,11 @@ export function buildOfflineFixtures(today: string): OfflineFixtures {
     };
   });
 
-  const shipments = preview.items as unknown as PortalShipmentDetail[];
+  const repeated = buildRepeatedHistory(today);
+  const shipments = [
+    ...(preview.items as unknown as PortalShipmentDetail[]),
+    ...repeated.shipments,
+  ];
 
   const agentNames = offlineProposalsFor('agents', today).map((p) => p.agent!);
   const agents: PortalAgentsResponse = {
@@ -755,7 +822,7 @@ export function buildOfflineFixtures(today: string): OfflineFixtures {
   return {
     today,
     client: OFFLINE_CLIENT,
-    quotations: [...closed, ...active, ...buildRepeatedQuotations(today)],
+    quotations: [...closed, ...active, ...repeated.quotations],
     shipments,
     agents,
     preferences: {

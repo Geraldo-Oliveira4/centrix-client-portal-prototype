@@ -90,6 +90,31 @@ export interface PortalShipment {
   // shipment stub) is still a valid PortalShipment; absent reads the same as
   // "not integrated".
   tracking?: PortalShipmentTracking | null;
+  /**
+   * DEMONSTRAÇÃO (10/12/2026): quando a carga foi entregue e o embarque
+   * encerrado. O GE não tem estado de entrega (`EmbarqueEstado` para em
+   * `embarcado`), então só as fixtures offline preenchem isto, nos embarques
+   * das cotações repetidas. Embarque concluído sai de tudo o que é "em
+   * andamento": `useMyShipments` o separa (`isConcludedShipment`), e alertas,
+   * indicadores, mapa, Início e Central nem o recebem. A versão integrada
+   * precisa de um estado terminal de verdade no GE.
+   */
+  concluded_at?: string | null;
+}
+
+/** Embarque encerrado (entregue). Ver `concluded_at`. */
+export function isConcludedShipment(shipment: Pick<PortalShipment, 'concluded_at'>): boolean {
+  return !!shipment.concluded_at;
+}
+
+/**
+ * Link do detalhe. O detalhe é a prévia por cenário; o concluído abre o
+ * cenário `concluido`, nunca o padrão "em trânsito · documento pendente".
+ */
+export function shipmentDetailHref(
+  shipment: Pick<PortalShipment, 'id' | 'concluded_at'>,
+): string {
+  return `/portal/embarques/${shipment.id}${isConcludedShipment(shipment) ? '?cenario=concluido' : ''}`;
 }
 
 export interface PortalShipmentContainer {
