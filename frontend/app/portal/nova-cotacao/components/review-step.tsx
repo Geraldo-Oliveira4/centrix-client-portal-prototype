@@ -37,7 +37,7 @@ const CLIENT_LABELS: Partial<Record<SnapshotField, string>> = {
   observations: 'Particularidades',
   data_limite_necessidade: 'Chegada necessária no destino',
   data_prontidao: 'Carga pronta em',
-  insurance_required: 'Seguro obrigatório',
+  insurance_required: 'Seguro do agente de cargas',
   desired_deadline: 'Receber propostas até',
 };
 

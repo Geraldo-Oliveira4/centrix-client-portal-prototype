@@ -49,6 +49,12 @@ import { SteppedQuotation } from './components/stepped-quotation';
 import { updateQuotationReview } from '@/app/portal/_shared/demo/use-quotation-review';
 import { usePortalModuleReleased } from '@/app/portal/_shared/demo/use-feature-flags';
 import {
+  NO_HISTORY_KEY,
+  frequentQuotations,
+  parseNoHistory,
+} from '@/app/portal/_shared/demo/frequent-quotations';
+import { useDemoValue } from '@/app/portal/_shared/demo/use-demo-store';
+import {
   WELCOME_SOURCE,
   WELCOME_SOURCE_PARAM,
 } from '@/app/portal/_shared/onboarding';
@@ -208,6 +214,14 @@ function PortalNovaCotacaoContent() {
         flattenQuotations(myQuotations),
       ),
     [formValues, myQuotations],
+  );
+  // "COMEÇAR DE UMA COTAÇÃO FREQUENTE" (10/12/2026): as cotações anteriores
+  // do próprio cliente, agrupadas e ordenadas em `frequent-quotations.ts`. O
+  // interruptor do painel de demonstração simula o cliente sem histórico.
+  const noHistory = useDemoValue(NO_HISTORY_KEY, parseNoHistory);
+  const frequent = useMemo(
+    () => (noHistory ? [] : frequentQuotations(flattenQuotations(myQuotations))),
+    [noHistory, myQuotations],
   );
 
   // A origem entra no payload aqui, e não dentro do formulário: `ManualForm` é
@@ -440,6 +454,7 @@ function PortalNovaCotacaoContent() {
           onValuesChange={setFormValues}
           historyNotice={historyNotice}
           directClose={directClose}
+          frequent={frequent}
         />
       ) : (
       <Tabs defaultValue="manual" className="min-w-0">

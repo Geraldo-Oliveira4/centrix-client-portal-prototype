@@ -101,7 +101,7 @@ function insuranceSuggestion(text: string): ParticularitySuggestion | null {
     id: 'insurance_required:false',
     field: 'insurance_required',
     value: 'false',
-    question: 'Marcar seguro: não contratar?',
+    question: 'Marcar seguro do agente de cargas: Não?',
   };
 }
 
@@ -121,19 +121,18 @@ export function suggestFromParticularities(
     .filter((s) => !ignored.has(s.id));
 }
 
-/** O valor sugerido, como o cliente o lê: "08/01/2027", "seguro próprio", "Não". */
+/** O valor sugerido, como o cliente o lê: "08/01/2027" ou "Não". */
 export function suggestionValueLabel(suggestion: ParticularitySuggestion): string {
   if (suggestion.field === 'data_limite_necessidade') {
     const [y, m, d] = suggestion.value.split('-');
     return `${d}/${m}/${y}`;
   }
-  if (suggestion.field === 'insurance_required') return 'seguro próprio';
   return 'Não';
 }
 
 /**
  * Como o recibo do passo ④ oferece a sugestão num campo vazio: "usar
- * 08/01/2027?", "usar “seguro próprio”?", "usar “Não”?". O texto curto é o
+ * 08/01/2027?" ou "usar “Não”?" (perigosa e seguro do agente de cargas). O texto curto é o
  * VALOR, não a pergunta do ②: ao lado do rótulo do campo, a pergunta inteira
  * repetiria o nome dele.
  */

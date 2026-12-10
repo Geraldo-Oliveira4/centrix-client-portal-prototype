@@ -1561,7 +1561,7 @@ carga → ③ Agentes e prazo → ④ Revisar e enviar. Com a flag desligada a t
   "às 18h" do ③ (09/12/2026).
 - **Sugestão no campo vazio do ④**: todo campo do recibo em "não informado" que
   tenha sugestão de Particularidades a oferece ("usar 08/01/2027?", "usar
-  “seguro próprio”?"; rótulo em `reviewOfferLabel`). Aplicar remonta o
+  “Não”?"; rótulo em `reviewOfferLabel`). Aplicar remonta o
   formulário a partir do snapshot, para ② e ④ não divergirem. **O que o
   cliente ignorou no ② não volta no ④**: a lista mora no fluxo (prop
   `ignoredSuggestions` do `ManualForm`, opcional; sem ela o formulário guarda a
@@ -1575,6 +1575,20 @@ carga → ③ Agentes e prazo → ④ Revisar e enviar. Com a flag desligada a t
 - **Sugestões de Particularidades** (`particularities-suggestions.ts`, puro,
   testado) são HIPÓTESE para testar com o cliente: palavras-chave, conservadoras,
   nunca preenchem sozinhas.
+- **Seguro do agente de cargas** (Orsi, 10/12/2026): no portal a pergunta é
+  "Deseja utilizar seguro do agente de cargas?" (`CLIENT_INSURANCE_QUESTION`,
+  só com `clientFacing`) e o recibo diz "Seguro do agente de cargas: Sim/Não".
+  O campo continua `insurance_required` no payload; o analista mantém "Seguro
+  Obrigatório".
+- **Começar de uma cotação frequente** (Vinicius, 10/12/2026): no ①, acima do
+  upload, até três cartões das cotações anteriores do cliente, agrupadas por
+  rota + modal + mercadoria e ordenadas por frequência
+  (`_shared/demo/frequent-quotations.ts`, puro e testado). Escolher marca o
+  cartão e não avança; o cartão só completa campo vazio do ② (o documento
+  vence e o que o cliente digitou fica), nunca valor nem peso (`CARD_FIELDS`
+  é lista de permissão). O exportador entra se o nome bater com um cadastrado.
+  Sem histórico o bloco não aparece; o painel de demonstração (seção interna
+  "Nova Cotação") simula esse cliente.
 - **Agentes do ③**: os ativos de `GET /portal/agents`, divididos por
   `agent-route-history.ts` (ilustrativo, mesma semente `seededInt` da
   Inteligência, chaveada por agente + rota). A escolha vai no snapshot da
