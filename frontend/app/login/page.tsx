@@ -4,6 +4,7 @@ import React, { useState } from 'react';
 import { BrandLogo } from '@/components/brand-logo';
 import LoginForm from './components/login-form';
 import ForgotPasswordForm from './components/forgot-password-form';
+import { DemoEntry } from './components/demo-entry';
 import { MailCheck } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import {
@@ -91,7 +92,10 @@ const LoginPage = () => {
                 setEmail={setEmail}
               />
             ) : (
-              <LoginForm />
+              <>
+                <DemoEntry />
+                <LoginForm />
+              </>
             )}
             {!emailSent && (
               <>

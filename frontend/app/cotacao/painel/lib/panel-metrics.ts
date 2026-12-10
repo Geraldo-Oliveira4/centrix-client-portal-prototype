@@ -530,3 +530,14 @@ export function formatPeriod(period: PanelPeriod): string {
     ? fmt(period.from)
     : `${fmt(period.from)} a ${fmt(period.to)}`;
 }
+
+/** "09/12/2026 às 14h30" a partir de um ISO, no horário de Brasília. */
+export function formatDateTime(iso: string | null): string {
+  if (!iso) return '—';
+  const shifted = new Date(
+    new Date(iso).getTime() + BRT_OFFSET_HOURS * HOUR_MS,
+  );
+  const hh = String(shifted.getUTCHours()).padStart(2, '0');
+  const mm = String(shifted.getUTCMinutes()).padStart(2, '0');
+  return `${formatDay(iso)} às ${hh}h${mm}`;
+}

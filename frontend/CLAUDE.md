@@ -85,6 +85,8 @@ frontend/
 - **Regras numa função pura**: `app/cotacao/painel/lib/panel-metrics.ts` (testada no `test:unit`). Dia = dia de Brasília; divisão por zero = `null`/"—"; linha sem o campo sai do ranking (`missing`), nunca vira balde no topo.
 - **Definições assumidas** (a confirmar com o Orsi): assertividade = fechadas ÷ cotações com RFQ enviada, em coorte pela data da RFQ; SLA = pedido → envio da RFQ em horas úteis (seg–sex 8h–18h BRT, sem feriados), meta padrão 4h, coorte pela data do pedido. Meta do período = soma das metas dos meses tocados, cada mês inteiro.
 - **Dados**: `lib/panel-fixtures.ts` lê as cotações offline (`buildOfflineFixtures`, sem alterá-las) e acrescenta uma carteira gerada de clientes fictícios só do painel (semente fixa, 14 meses). Data da RFQ e país das cotações offline são DERIVADOS na projeção. Metas e meta de SLA ficam no `localStorage` (`centrix:cotacao-painel:*`). Sem endpoint.
+- **Acesso sem backend** (`lib/demo-session.ts`, puro e testado): no `/login`, "Entrar na demonstração" só aparece com o modo offline ativo (`ensureDataMode` do portal: `?offline=1`, `NEXT_PUBLIC_OFFLINE_DEMO=1` ou teste de saúde falhando). Cria uma sessão fictícia SEM papel (Administração continua fechada) e sem JWT, válida por 8h, e entra no painel por navegação completa — o `AuthProvider` só lê a sessão ao montar. Com o backend de pé o bloco não renderiza.
+- **Sem link para `/cotacao/{id}`** (depende do backend do analista): a lista abre `QuotationSummaryDialog`, com o resumo montado dos próprios dados do painel (inclusive horas úteis até a RFQ contra a meta de SLA).
 
 ### Auditoria — 13/09/2026
 

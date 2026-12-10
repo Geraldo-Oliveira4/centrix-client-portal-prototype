@@ -9,6 +9,7 @@ import {
   businessHoursBetween,
   closedInPeriod,
   countryKey,
+  formatDateTime,
   formatHours,
   formatRate,
   goalAttainment,
@@ -431,4 +432,12 @@ test('ordenação por valor e data, sem mutar, com ausentes no fim', () => {
     [300, 100, null],
   );
   assert.deepEqual(rows, copy);
+});
+
+test('formatDateTime mostra o horário de Brasília', () => {
+  assert.equal(
+    formatDateTime('2026-11-01T01:05:00.000Z'),
+    '31/10/2026 às 22h05',
+  );
+  assert.equal(formatDateTime(null), '—');
 });

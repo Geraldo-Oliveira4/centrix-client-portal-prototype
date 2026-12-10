@@ -1,7 +1,6 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
-import Link from 'next/link';
 import {
   ArrowDown,
   ArrowUp,
@@ -19,6 +18,7 @@ import {
   searchClosed,
   sortClosed,
 } from '../lib/panel-metrics';
+import { QuotationSummaryDialog } from './quotation-summary-dialog';
 
 const PAGE = 25;
 
@@ -56,7 +56,14 @@ function value(q: PanelQuotation) {
   return q.valueBrl === null ? '—' : BRL.format(q.valueBrl);
 }
 
-export function ClosedList({ rows }: { rows: PanelQuotation[] }) {
+export function ClosedList({
+  rows,
+  slaHours,
+}: {
+  rows: PanelQuotation[];
+  slaHours: number;
+}) {
+  const [selected, setSelected] = useState<PanelQuotation | null>(null);
   const [query, setQuery] = useState('');
   const [sortKey, setSortKey] = useState<ClosedSortKey>('closedAt');
   const [dir, setDir] = useState<'asc' | 'desc'>('desc');
@@ -190,15 +197,18 @@ export function ClosedList({ rows }: { rows: PanelQuotation[] }) {
                 {shown.map((q) => (
                   <tr
                     key={q.id}
-                    className="border-b last:border-0 hover:bg-muted/30"
+                    onClick={() => setSelected(q)}
+                    className="cursor-pointer border-b last:border-0 hover:bg-muted/30"
                   >
                     <td className="whitespace-nowrap px-4 py-3">
-                      <Link
-                        href={`/cotacao/${q.id}`}
-                        className="font-medium text-brand-indigo underline-offset-4 hover:underline"
+                      <button
+                        type="button"
+                        onClick={() => setSelected(q)}
+                        aria-haspopup="dialog"
+                        className="rounded font-medium text-brand-indigo underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                       >
                         {q.reference}
-                      </Link>
+                      </button>
                     </td>
                     <td className="px-4 py-3">{q.client}</td>
                     <td className="min-w-[9rem] px-4 py-3 text-muted-foreground">
@@ -224,9 +234,11 @@ export function ClosedList({ rows }: { rows: PanelQuotation[] }) {
           <ul className="divide-y md:hidden">
             {shown.map((q) => (
               <li key={q.id}>
-                <Link
-                  href={`/cotacao/${q.id}`}
-                  className="flex items-start gap-3 p-4 hover:bg-muted/30"
+                <button
+                  type="button"
+                  onClick={() => setSelected(q)}
+                  aria-haspopup="dialog"
+                  className="flex w-full items-start gap-3 p-4 text-left hover:bg-muted/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
                 >
                   <div className="min-w-0 flex-1 space-y-1">
                     <div className="flex items-baseline justify-between gap-2">
@@ -250,7 +262,7 @@ export function ClosedList({ rows }: { rows: PanelQuotation[] }) {
                     className="mt-1 h-4 w-4 shrink-0 text-muted-foreground"
                     aria-hidden
                   />
-                </Link>
+                </button>
               </li>
             ))}
           </ul>
@@ -267,6 +279,13 @@ export function ClosedList({ rows }: { rows: PanelQuotation[] }) {
           ) : null}
         </>
       )}
+      <QuotationSummaryDialog
+        quotation={selected}
+        slaHours={slaHours}
+        onOpenChange={(open) => {
+          if (!open) setSelected(null);
+        }}
+      />
     </section>
   );
 }

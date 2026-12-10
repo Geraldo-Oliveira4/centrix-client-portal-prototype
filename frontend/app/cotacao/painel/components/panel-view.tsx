@@ -66,7 +66,12 @@ export function PanelView({ today }: { today: string }) {
     <div className="flex min-w-0 flex-col gap-6 pb-10">
       <header className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
         <div className="min-w-0 space-y-1">
-          <PageTitle title="Painel da Cotação" />
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <PageTitle title="Painel da Cotação" />
+            <span className="rounded-full border border-dashed border-brand-indigo/40 px-2.5 py-0.5 text-xs font-medium text-brand-indigo">
+              Dados de demonstração
+            </span>
+          </div>
           <p className="text-sm text-muted-foreground">
             Fechamentos, metas, agentes e SLA de envio ·{' '}
             <span className="whitespace-nowrap">{formatPeriod(period)}</span>
@@ -131,7 +136,7 @@ export function PanelView({ today }: { today: string }) {
         />
       </section>
 
-      <ClosedList rows={closed} />
+      <ClosedList rows={closed} slaHours={slaHours} />
     </div>
   );
 }
