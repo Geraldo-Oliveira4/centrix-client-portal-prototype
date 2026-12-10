@@ -3,6 +3,19 @@ import assert from 'node:assert/strict';
 
 import type { PanelQuotation } from '../../../../types/quotation-panel.ts';
 import {
+  activeFilterCount,
+  applyFilters,
+  applyRankingClick,
+  assertivenessApplies,
+  clearFilters,
+  EMPTY_FILTERS,
+  filterChips,
+  filterOptions,
+  goalApplies,
+  isPanelEmpty,
+  isRankingActive,
+  removeFilterValue,
+  toggleFilterValue,
   addBusinessHours,
   assertiveness,
   brtDay,
@@ -42,6 +55,8 @@ function q(over: Partial<PanelQuotation>): PanelQuotation {
     closedAt: '2026-11-10T15:00:00.000Z',
     winnerAgent: 'Alpha Cargo',
     valueBrl: 10000,
+    analyst: 'Ana Exemplo',
+    source: 'FREITAS',
     ...over,
   };
 }
@@ -440,4 +455,217 @@ test('formatDateTime mostra o horário de Brasília', () => {
     '31/10/2026 às 22h05',
   );
   assert.equal(formatDateTime(null), '—');
+});
+
+// --- Filtros ---------------------------------------------------------------
+
+function filterRows() {
+  return [
+    q({
+      reference: 'F-1',
+      client: 'Têxtil Modelo',
+      modal: 'AEREO',
+      winnerAgent: 'Alpha Cargo',
+      analyst: 'Ana Exemplo',
+      source: 'PORTAL',
+      country: 'China',
+    }),
+    q({
+      reference: 'F-2',
+      client: 'Têxtil Modelo',
+      modal: 'MARITIMO_FCL',
+      winnerAgent: 'Beta Shipping',
+      analyst: 'Ana Exemplo',
+      source: 'FREITAS',
+      country: 'Alemanha',
+    }),
+    q({
+      reference: 'F-3',
+      client: 'Agro Modelo',
+      modal: 'AEREO',
+      winnerAgent: 'Beta Shipping',
+      analyst: 'Bruno Modelo',
+      source: 'FREITAS',
+      country: 'China',
+    }),
+    q({
+      reference: 'F-4',
+      client: 'Agro Modelo',
+      modal: 'AEREO',
+      state: 'COTANDO',
+      closedAt: null,
+      winnerAgent: null,
+      valueBrl: null,
+      analyst: 'Bruno Modelo',
+      source: 'PORTAL',
+      country: null,
+    }),
+  ];
+}
+const refs = (rows: PanelQuotation[]) => rows.map((r) => r.reference).sort();
+
+test('sem filtro, nada sai; a mesma lista volta', () => {
+  const rows = filterRows();
+  assert.equal(applyFilters(rows, EMPTY_FILTERS), rows);
+  assert.equal(activeFilterCount(EMPTY_FILTERS), 0);
+});
+
+test('valores da mesma dimensão se somam (OU)', () => {
+  const f = { ...EMPTY_FILTERS, clients: ['Têxtil Modelo', 'Agro Modelo'] };
+  assert.deepEqual(refs(applyFilters(filterRows(), f)), [
+    'F-1',
+    'F-2',
+    'F-3',
+    'F-4',
+  ]);
+});
+
+test('dimensões diferentes se cruzam (E): cliente + modal + origem + analista', () => {
+  let f = toggleFilterValue(EMPTY_FILTERS, 'modals', 'AEREO');
+  assert.deepEqual(refs(applyFilters(filterRows(), f)), ['F-1', 'F-3', 'F-4']);
+  f = toggleFilterValue(f, 'sources', 'PORTAL');
+  assert.deepEqual(refs(applyFilters(filterRows(), f)), ['F-1', 'F-4']);
+  f = toggleFilterValue(f, 'analysts', 'Bruno Modelo');
+  assert.deepEqual(refs(applyFilters(filterRows(), f)), ['F-4']);
+  f = toggleFilterValue(f, 'clients', 'Têxtil Modelo');
+  assert.deepEqual(applyFilters(filterRows(), f), []);
+  assert.equal(activeFilterCount(f), 4);
+});
+
+test('toggle liga e desliga o mesmo valor', () => {
+  const on = toggleFilterValue(EMPTY_FILTERS, 'agents', 'Alpha Cargo');
+  assert.deepEqual(on.agents, ['Alpha Cargo']);
+  assert.deepEqual(toggleFilterValue(on, 'agents', 'Alpha Cargo').agents, []);
+  assert.deepEqual(EMPTY_FILTERS.agents, [], 'não muta o original');
+});
+
+test('linha sem o campo não casa com filtro ativo naquela dimensão', () => {
+  const f = { ...EMPTY_FILTERS, countries: ['China'] };
+  assert.deepEqual(refs(applyFilters(filterRows(), f)), ['F-1', 'F-3']);
+  const g = { ...EMPTY_FILTERS, agents: ['Beta Shipping'] };
+  assert.ok(!applyFilters(filterRows(), g).some((r) => r.state !== 'FECHADA'));
+});
+
+test('clique no ranking: vira o filtro "só este" da dimensão; de novo, sai', () => {
+  let f = applyRankingClick(EMPTY_FILTERS, 'agent', 'Beta Shipping');
+  assert.deepEqual(f.agents, ['Beta Shipping']);
+  assert.ok(isRankingActive(f, 'agent', 'Beta Shipping'));
+  assert.deepEqual(refs(applyFilters(filterRows(), f)), ['F-2', 'F-3']);
+  f = applyRankingClick(f, 'agent', 'Beta Shipping');
+  assert.deepEqual(f.agents, []);
+});
+
+test('clique no ranking de modal grava o código, não o rótulo', () => {
+  const f = applyRankingClick(EMPTY_FILTERS, 'modal', 'Aéreo');
+  assert.deepEqual(f.modals, ['AEREO']);
+  assert.ok(isRankingActive(f, 'modal', 'Aéreo'));
+  assert.deepEqual(filterChips(f), [
+    { key: 'modals', value: 'AEREO', label: 'Modal: Aéreo' },
+  ]);
+});
+
+test('clique no ranking substitui a seleção múltipla da dimensão e preserva as outras', () => {
+  const start = {
+    ...EMPTY_FILTERS,
+    modals: ['AEREO', 'MARITIMO_FCL'],
+    clients: ['Têxtil Modelo'],
+  };
+  const f = applyRankingClick(start, 'modal', 'Marítimo FCL');
+  assert.deepEqual(f.modals, ['MARITIMO_FCL']);
+  assert.deepEqual(f.clients, ['Têxtil Modelo']);
+});
+
+test('país só por clique: vira chip e entra na combinação', () => {
+  const f = applyRankingClick(
+    { ...EMPTY_FILTERS, sources: ['FREITAS'] },
+    'country',
+    'China',
+  );
+  assert.deepEqual(refs(applyFilters(filterRows(), f)), ['F-3']);
+  assert.deepEqual(
+    filterChips(f).map((c) => c.label),
+    ['Origem: Freitas', 'País: China'],
+  );
+});
+
+test('X do chip tira só aquele valor', () => {
+  const f = {
+    ...EMPTY_FILTERS,
+    clients: ['Têxtil Modelo', 'Agro Modelo'],
+    modals: ['AEREO'],
+  };
+  const g = removeFilterValue(f, 'clients', 'Agro Modelo');
+  assert.deepEqual(g.clients, ['Têxtil Modelo']);
+  assert.deepEqual(g.modals, ['AEREO']);
+});
+
+test('limpar filtros zera todas as dimensões, inclusive país', () => {
+  const f = {
+    clients: ['Têxtil Modelo'],
+    modals: ['AEREO'],
+    agents: ['Alpha Cargo'],
+    analysts: ['Ana Exemplo'],
+    sources: ['PORTAL'],
+    countries: ['China'],
+  };
+  const cleared = clearFilters();
+  assert.deepEqual(cleared, EMPTY_FILTERS);
+  assert.equal(activeFilterCount(cleared), 0);
+  assert.equal(applyFilters(filterRows(), cleared).length, 4);
+  assert.equal(activeFilterCount(f), 6);
+});
+
+test('opções dos seletores: alfabéticas; modal e origem em ordem fixa; escolhido sem dado fica', () => {
+  const rows = filterRows();
+  assert.deepEqual(
+    filterOptions(rows, 'clients').map((o) => o.value),
+    ['Agro Modelo', 'Têxtil Modelo'],
+  );
+  assert.deepEqual(
+    filterOptions(rows, 'modals').map((o) => o.label),
+    ['Marítimo FCL', 'Aéreo'],
+  );
+  assert.deepEqual(
+    filterOptions(rows, 'sources').map((o) => o.label),
+    ['Portal do cliente', 'Freitas'],
+  );
+  assert.ok(
+    filterOptions(rows, 'clients', ['Sumiu Ltda']).some(
+      (o) => o.value === 'Sumiu Ltda',
+    ),
+  );
+});
+
+test('assertividade não se aplica com filtro de agente; meta não se aplica com filtro nenhum', () => {
+  assert.ok(assertivenessApplies(EMPTY_FILTERS));
+  assert.ok(assertivenessApplies({ ...EMPTY_FILTERS, clients: ['X'] }));
+  assert.ok(
+    !assertivenessApplies({ ...EMPTY_FILTERS, agents: ['Alpha Cargo'] }),
+  );
+  assert.ok(goalApplies(EMPTY_FILTERS));
+  assert.ok(!goalApplies({ ...EMPTY_FILTERS, countries: ['China'] }));
+});
+
+test('filtro que zera os dados: tela vazia; período sem movimento também', () => {
+  const period = resolvePeriod('mes', '2026-11-30');
+  const rows = filterRows();
+  assert.ok(!isPanelEmpty(rows, period));
+  const none = applyFilters(rows, {
+    ...EMPTY_FILTERS,
+    clients: ['Agro Modelo'],
+    agents: ['Alpha Cargo'],
+  });
+  assert.equal(none.length, 0);
+  assert.ok(isPanelEmpty(none, period));
+  assert.ok(isPanelEmpty(rows, resolvePeriod('mes', '2026-06-15')));
+  // Só um pedido no período, ainda sem RFQ: não é vazio.
+  const pedido = [
+    q({
+      requestedAt: '2026-11-20T12:00:00.000Z',
+      rfqSentAt: null,
+      state: 'AGUARDANDO_DADOS',
+      closedAt: null,
+    }),
+  ];
+  assert.ok(!isPanelEmpty(pedido, period));
 });

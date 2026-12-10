@@ -21,6 +21,14 @@ export const PANEL_MODAL_LABELS: Record<PanelModal, string> = {
   RODOVIARIO: 'Rodoviário',
 };
 
+/** De onde veio o pedido: aberto pelo cliente no portal ou pela Freitas. */
+export type PanelSource = 'PORTAL' | 'FREITAS';
+
+export const PANEL_SOURCE_LABELS: Record<PanelSource, string> = {
+  PORTAL: 'Portal do cliente',
+  FREITAS: 'Freitas',
+};
+
 export interface PanelQuotation {
   id: string;
   reference: string;
@@ -39,6 +47,40 @@ export interface PanelQuotation {
   closedAt: string | null;
   winnerAgent: string | null;
   valueBrl: number | null;
+  /** Analista responsável pela cotação. */
+  analyst: string | null;
+  source: PanelSource;
+}
+
+/**
+ * Dimensões filtráveis. `countries` só entra pelo clique no ranking de país;
+ * as outras também têm seletor na linha de filtros.
+ */
+export type PanelFilterKey =
+  | 'clients'
+  | 'modals'
+  | 'agents'
+  | 'analysts'
+  | 'sources'
+  | 'countries';
+
+/**
+ * Valores escolhidos por dimensão. Lista vazia = dimensão sem filtro. Modal e
+ * origem guardam o CÓDIGO (`MARITIMO_FCL`, `PORTAL`), não o rótulo.
+ */
+export type PanelFilters = Record<PanelFilterKey, string[]>;
+
+export interface PanelFilterOption {
+  value: string;
+  label: string;
+}
+
+/** Um filtro ativo, como o chip o mostra. */
+export interface PanelFilterChip {
+  key: PanelFilterKey;
+  value: string;
+  /** "Agente: Alpha Cargo" */
+  label: string;
 }
 
 export type PanelPeriodPreset = 'mes' | '3m' | 'ano' | 'personalizado';

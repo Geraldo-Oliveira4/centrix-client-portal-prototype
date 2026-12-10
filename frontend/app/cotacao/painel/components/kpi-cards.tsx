@@ -77,6 +77,10 @@ interface Props {
   sla: SlaResult;
   slaHours: number;
   onSlaHoursChange: (h: number) => void;
+  /** A meta é da operação inteira: com filtro ativo, não há com o que comparar. */
+  goalApplies: boolean;
+  /** Com filtro de agente só sobram fechadas; a taxa daria 100% por construção. */
+  assertivenessApplies: boolean;
 }
 
 export function KpiCards({
@@ -87,6 +91,8 @@ export function KpiCards({
   sla,
   slaHours,
   onSlaHoursChange,
+  goalApplies,
+  assertivenessApplies,
 }: Props) {
   const progress = attainment === null ? 0 : Math.min(attainment, 1);
   const hit = attainment !== null && attainment >= 1;
@@ -108,7 +114,7 @@ export function KpiCards({
         <Kpi
           label="% da meta"
           icon={Target}
-          value={formatRate(attainment)}
+          value={goalApplies ? formatRate(attainment) : '—'}
           info={
             <InfoTip label="Como a meta do período é calculada">
               Meta do período = soma das metas mensais dos meses que o período
@@ -117,24 +123,28 @@ export function KpiCards({
             </InfoTip>
           }
         >
-          <div
-            className="h-1.5 w-full overflow-hidden rounded-full bg-muted"
-            role="progressbar"
-            aria-label="Progresso da meta"
-            aria-valuemin={0}
-            aria-valuemax={100}
-            aria-valuenow={Math.round(progress * 100)}
-          >
+          {goalApplies ? (
             <div
-              className={cn(
-                'h-full rounded-full',
-                hit ? 'bg-portal-success' : 'bg-brand-indigo',
-              )}
-              style={{ width: `${progress * 100}%` }}
-            />
-          </div>
+              className="h-1.5 w-full overflow-hidden rounded-full bg-muted"
+              role="progressbar"
+              aria-label="Progresso da meta"
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-valuenow={Math.round(progress * 100)}
+            >
+              <div
+                className={cn(
+                  'h-full rounded-full',
+                  hit ? 'bg-portal-success' : 'bg-brand-indigo',
+                )}
+                style={{ width: `${progress * 100}%` }}
+              />
+            </div>
+          ) : null}
           <p>
-            {goal === null ? (
+            {!goalApplies ? (
+              'A meta é da operação inteira; não se compara com um recorte filtrado.'
+            ) : goal === null ? (
               'Sem meta definida para o período'
             ) : (
               <>
@@ -150,7 +160,7 @@ export function KpiCards({
         <Kpi
           label="Assertividade"
           icon={TrendingUp}
-          value={formatRate(assertiveness.rate)}
+          value={assertivenessApplies ? formatRate(assertiveness.rate) : '—'}
           info={
             <InfoTip label="Fórmula da assertividade">
               <strong>
@@ -162,9 +172,11 @@ export function KpiCards({
           }
         >
           <p>
-            {assertiveness.withRfq === 0
-              ? 'Nenhuma RFQ enviada no período'
-              : `${assertiveness.closed} fechadas de ${assertiveness.withRfq} com RFQ enviada`}
+            {!assertivenessApplies
+              ? 'Não se aplica com filtro de agente: o agente vencedor só existe nas cotações fechadas.'
+              : assertiveness.withRfq === 0
+                ? 'Nenhuma RFQ enviada no período'
+                : `${assertiveness.closed} fechadas de ${assertiveness.withRfq} com RFQ enviada`}
           </p>
         </Kpi>
 

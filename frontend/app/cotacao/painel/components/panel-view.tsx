@@ -2,12 +2,31 @@
 
 import { useMemo, useState } from 'react';
 import { PageTitle } from '@arboria-tech/arboria-ui';
-import { Globe2, Truck, Users } from 'lucide-react';
-import type { PanelPeriodPreset } from '@/types/quotation-panel';
+import { Globe2, SearchX, Truck, Users } from 'lucide-react';
+import type {
+  PanelFilterKey,
+  PanelFilterOption,
+  PanelFilters,
+  PanelPeriodPreset,
+} from '@/types/quotation-panel';
+import { Button } from '@/components/ui';
 import { buildPanelQuotations, defaultGoals } from '../lib/panel-fixtures';
 import {
   agentKey,
+  applyFilters,
+  applyRankingClick,
   assertiveness,
+  assertivenessApplies,
+  clearFilters,
+  EMPTY_FILTERS,
+  FILTER_KEYS,
+  filterOptions,
+  goalApplies,
+  hasActiveFilters,
+  isPanelEmpty,
+  isRankingActive,
+  removeFilterValue,
+  toggleFilterValue,
   closedInPeriod,
   countryKey,
   formatPeriod,
@@ -26,9 +45,31 @@ import { KpiCards } from './kpi-cards';
 import { MonthlyChart } from './monthly-chart';
 import { RankingCard } from './ranking-card';
 import { ClosedList } from './closed-list';
+import { ActiveFilterChips, PanelFiltersBar } from './panel-filters';
 
 export function PanelView({ today }: { today: string }) {
-  const rows = useMemo(() => buildPanelQuotations(today), [today]);
+  const allRows = useMemo(() => buildPanelQuotations(today), [today]);
+  const [filters, setFilters] = useState<PanelFilters>(EMPTY_FILTERS);
+  const rows = useMemo(
+    () => applyFilters(allRows, filters),
+    [allRows, filters],
+  );
+  const filtered = hasActiveFilters(filters);
+  const options = useMemo(
+    () =>
+      Object.fromEntries(
+        FILTER_KEYS.map((key) => [
+          key,
+          filterOptions(allRows, key, filters[key]),
+        ]),
+      ) as Record<PanelFilterKey, PanelFilterOption[]>,
+    [allRows, filters],
+  );
+  const toggle = (key: PanelFilterKey, value: string) =>
+    setFilters((f) => toggleFilterValue(f, key, value));
+  const remove = (key: PanelFilterKey, value: string) =>
+    setFilters((f) => removeFilterValue(f, key, value));
+  const clear = () => setFilters(clearFilters());
   const defaults = useMemo(() => defaultGoals(today), [today]);
   const { savedGoals, saveGoals, resetGoals, slaHours, setSlaHours } =
     usePanelSettings();
@@ -49,6 +90,7 @@ export function PanelView({ today }: { today: string }) {
 
   const closed = useMemo(() => closedInPeriod(rows, period), [rows, period]);
   const goal = periodGoal(goals, period);
+  const empty = isPanelEmpty(rows, period);
   const bars = useMemo(
     () => monthlyClosed(rows, period, goals, today),
     [rows, period, goals, today],
@@ -64,7 +106,7 @@ export function PanelView({ today }: { today: string }) {
 
   return (
     <div className="flex min-w-0 flex-col gap-6 pb-10">
-      <header className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
+      <header className="flex min-w-0 flex-col gap-4">
         <div className="min-w-0 space-y-1">
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
             <PageTitle title="Painel da Cotação" />
@@ -77,66 +119,138 @@ export function PanelView({ today }: { today: string }) {
             <span className="whitespace-nowrap">{formatPeriod(period)}</span>
           </p>
         </div>
-        <PeriodFilter
-          preset={preset}
-          onPresetChange={setPreset}
-          custom={custom}
-          onCustomChange={setCustom}
-          today={today}
+        <div className="flex min-w-0 flex-col gap-3 lg:flex-row lg:flex-wrap lg:items-start">
+          <PeriodFilter
+            preset={preset}
+            onPresetChange={setPreset}
+            custom={custom}
+            onCustomChange={setCustom}
+            today={today}
+          />
+          <PanelFiltersBar
+            filters={filters}
+            options={options}
+            onToggle={toggle}
+            onClear={clear}
+            closedCount={closed.length}
+          />
+        </div>
+        <ActiveFilterChips
+          filters={filters}
+          onRemove={remove}
+          onClear={clear}
         />
       </header>
 
-      <KpiCards
-        closedCount={closed.length}
-        goal={goal}
-        attainment={goalAttainment(closed.length, goal)}
-        assertiveness={assert}
-        sla={sla}
-        slaHours={slaHours}
-        onSlaHoursChange={setSlaHours}
-      />
+      {empty ? (
+        <EmptyState filtered={filtered} onClear={clear} />
+      ) : (
+        <>
+          <KpiCards
+            closedCount={closed.length}
+            goal={goal}
+            attainment={goalAttainment(closed.length, goal)}
+            goalApplies={goalApplies(filters)}
+            assertivenessApplies={assertivenessApplies(filters)}
+            assertiveness={assert}
+            sla={sla}
+            slaHours={slaHours}
+            onSlaHoursChange={setSlaHours}
+          />
 
-      <MonthlyChart
-        bars={bars}
-        goals={goals}
-        defaults={defaults}
-        savedGoals={savedGoals}
-        onSaveGoals={saveGoals}
-        onResetGoals={resetGoals}
-        today={today}
-      />
+          <MonthlyChart
+            bars={bars}
+            goals={goals}
+            defaults={defaults}
+            savedGoals={savedGoals}
+            onSaveGoals={saveGoals}
+            onResetGoals={resetGoals}
+            today={today}
+            goalApplies={goalApplies(filters)}
+          />
 
-      <section
-        aria-label="Rankings do período"
-        className="grid grid-cols-1 gap-4 lg:grid-cols-3"
-      >
-        <RankingCard
-          title="Agentes"
-          subtitle="Cotações fechadas por agente vencedor · top 10"
-          icon={Users}
-          ranking={agents}
-          total={closed.length}
-          missingLabel="sem agente vencedor"
-        />
-        <RankingCard
-          title="Modais"
-          subtitle="Cotações fechadas por modal"
-          icon={Truck}
-          ranking={modals}
-          total={closed.length}
-          missingLabel="sem modal"
-        />
-        <RankingCard
-          title="País de procedência"
-          subtitle="Cotações fechadas por país de origem da carga"
-          icon={Globe2}
-          ranking={countries}
-          total={closed.length}
-          missingLabel="sem país informado"
-        />
-      </section>
+          <section aria-label="Rankings do período" className="space-y-2">
+            <p className="text-xs text-muted-foreground">
+              Clique numa barra para filtrar a tela por ela.
+            </p>
+            <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+              <RankingCard
+                title="Agentes"
+                subtitle="Cotações fechadas por agente vencedor · top 10"
+                icon={Users}
+                ranking={agents}
+                total={closed.length}
+                missingLabel="sem agente vencedor"
+                dimensionLabel="agente"
+                onSelect={(label) =>
+                  setFilters((f) => applyRankingClick(f, 'agent', label))
+                }
+                isActive={(label) => isRankingActive(filters, 'agent', label)}
+              />
+              <RankingCard
+                title="Modais"
+                subtitle="Cotações fechadas por modal"
+                icon={Truck}
+                ranking={modals}
+                total={closed.length}
+                missingLabel="sem modal"
+                dimensionLabel="modal"
+                onSelect={(label) =>
+                  setFilters((f) => applyRankingClick(f, 'modal', label))
+                }
+                isActive={(label) => isRankingActive(filters, 'modal', label)}
+              />
+              <RankingCard
+                title="País de procedência"
+                subtitle="Cotações fechadas por país de origem da carga"
+                icon={Globe2}
+                ranking={countries}
+                total={closed.length}
+                missingLabel="sem país informado"
+                dimensionLabel="país"
+                onSelect={(label) =>
+                  setFilters((f) => applyRankingClick(f, 'country', label))
+                }
+                isActive={(label) => isRankingActive(filters, 'country', label)}
+              />
+            </div>
+          </section>
 
-      <ClosedList rows={closed} slaHours={slaHours} />
+          <ClosedList rows={closed} slaHours={slaHours} />
+        </>
+      )}
     </div>
+  );
+}
+
+function EmptyState({
+  filtered,
+  onClear,
+}: {
+  filtered: boolean;
+  onClear: () => void;
+}) {
+  return (
+    <section
+      role="status"
+      className="flex flex-col items-center gap-3 rounded-xl border border-dashed bg-card px-6 py-14 text-center"
+    >
+      <SearchX className="h-8 w-8 text-brand-indigo" aria-hidden />
+      <h2 className="text-lg font-semibold text-brand-indigo">
+        {filtered
+          ? 'Nenhuma cotação com esses filtros neste período'
+          : 'Nenhuma cotação neste período'}
+      </h2>
+      <p className="max-w-md text-sm text-muted-foreground">
+        {filtered
+          ? 'Nenhum pedido, RFQ ou fechamento combina com todos os filtros ao mesmo tempo. Tire um filtro ou amplie o período.'
+          : 'Nenhum pedido, RFQ ou fechamento caiu dentro do período escolhido. Amplie o período.'}
+      </p>
+      {filtered ? (
+        <Button variant="outline" onClick={onClear}>
+          Limpar filtros
+        </Button>
+      ) : null}
+    </section>
   );
 }
