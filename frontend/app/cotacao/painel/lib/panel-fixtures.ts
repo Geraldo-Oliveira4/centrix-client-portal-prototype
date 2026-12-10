@@ -18,6 +18,16 @@
 //     para estados em que a RFQ já saiu (AGUARDANDO_DADOS e TRIAGEM_IA, não);
 //   - país de procedência: o que vem depois da vírgula em `origin`
 //     ("Hamburgo, Alemanha" -> Alemanha). Origem ausente: sem país.
+//   - origem do pedido: todas vieram do PORTAL (são as cotações que o Cliente
+//     Demo abriu no portal);
+//   - analista responsável: o da carteira do cliente (`CLIENT_ANALYST`).
+//
+// Na carteira gerada, analista e origem também são derivados sem sortear (o
+// sorteio com semente continua igual, então nenhum número antigo muda): o
+// analista é o da carteira do cliente, e a origem sai do hash da referência
+// contra a adesão ao portal daquele cliente (`PORTAL_SHARE`). Quatro analistas
+// fictícios; a Agro Modelo nunca usa o portal, de propósito, para o filtro
+// "Portal do cliente" ter um cliente que some.
 //
 // PURO e sem o alias `@/`: roda sob `npm run test:unit`.
 
@@ -27,6 +37,7 @@ import type {
   MonthlyGoals,
   PanelModal,
   PanelQuotation,
+  PanelSource,
 } from '../../../../types/quotation-panel.ts';
 import {
   buildOfflineFixtures,
@@ -80,6 +91,48 @@ function portalDestination(q: PortalQuotation): string | null {
   return list && list.length === 1 ? list[0] : null;
 }
 
+/** Analistas fictícios da Freitas, um por carteira de clientes. */
+export const PANEL_ANALYSTS = [
+  'Ana Exemplo',
+  'Bruno Modelo',
+  'Carla Demonstração',
+  'Diego Fictício',
+] as const;
+
+const CLIENT_ANALYST: Record<string, (typeof PANEL_ANALYSTS)[number]> = {
+  'Cliente Demo': 'Carla Demonstração',
+  'Metalúrgica Exemplo': 'Ana Exemplo',
+  'Eletro Fictícia': 'Ana Exemplo',
+  'Têxtil Modelo': 'Bruno Modelo',
+  'Agro Modelo': 'Bruno Modelo',
+  'Química Demonstração': 'Carla Demonstração',
+  'Móveis Exemplo': 'Carla Demonstração',
+  'Autopeças Exemplo': 'Diego Fictício',
+  'Farma Demonstração': 'Diego Fictício',
+};
+
+/** Fração (em %) dos pedidos de cada cliente que entram pelo portal. */
+const PORTAL_SHARE: Record<string, number> = {
+  'Metalúrgica Exemplo': 40,
+  'Têxtil Modelo': 25,
+  'Química Demonstração': 50,
+  'Autopeças Exemplo': 15,
+  'Eletro Fictícia': 35,
+  'Agro Modelo': 0,
+  'Móveis Exemplo': 20,
+  'Farma Demonstração': 30,
+};
+
+export function analystFor(client: string): string | null {
+  return CLIENT_ANALYST[client] ?? null;
+}
+
+function generatedSource(client: string, reference: string): PanelSource {
+  return hash(reference + ':origem') % 100 < (PORTAL_SHARE[client] ?? 0)
+    ? 'PORTAL'
+    : 'FREITAS';
+}
+
 export function fromPortalQuotation(
   q: PortalQuotation,
   client: string,
@@ -102,6 +155,8 @@ export function fromPortalQuotation(
     closedAt: q.state === 'FECHADA' ? q.closed_at : null,
     winnerAgent: winner?.agent?.name ?? null,
     valueBrl: winner?.total_brl ?? null,
+    analyst: analystFor(client),
+    source: 'PORTAL',
   };
 }
 
@@ -392,6 +447,8 @@ export function buildGeneratedQuotations(today: string): PanelQuotation[] {
         closedAt,
         winnerAgent: closed ? agent : null,
         valueBrl: closed ? value : null,
+        analyst: analystFor(client),
+        source: generatedSource(client, reference),
       });
     }
   }

@@ -47,7 +47,7 @@ function ChartTooltip({
   payload,
 }: {
   active?: boolean;
-  payload?: Array<{ payload: MonthBar }>;
+  payload?: Array<{ payload: MonthBar & { showGoal: boolean } }>;
 }) {
   if (!active || !payload?.length) return null;
   const d = payload[0].payload;
@@ -62,9 +62,11 @@ function ChartTooltip({
           {d.inPeriod ? '' : ' · fora do período'}
         </p>
       )}
-      <p className="text-muted-foreground">
-        Meta: {d.goal === null ? 'não definida' : d.goal}
-      </p>
+      {d.showGoal ? (
+        <p className="text-muted-foreground">
+          Meta: {d.goal === null ? 'não definida' : d.goal}
+        </p>
+      ) : null}
     </div>
   );
 }
@@ -73,11 +75,11 @@ interface GoalShapeProps {
   x?: number;
   y?: number;
   width?: number;
-  payload?: MonthBar;
+  payload?: MonthBar & { goalValue: number };
 }
 
 function GoalMark({ x = 0, y = 0, width = 0, payload }: GoalShapeProps) {
-  if (!payload || payload.goal === null) return null;
+  if (!payload || payload.goal === null || payload.goalValue === 0) return null;
   const pad = Math.max(0, width * 0.08);
   return (
     <line
@@ -101,6 +103,8 @@ interface Props {
   onSaveGoals: (g: MonthlyGoals) => void;
   onResetGoals: () => void;
   today: string;
+  /** Com filtro ativo a meta (da operação inteira) sai do gráfico. */
+  goalApplies: boolean;
 }
 
 export function MonthlyChart({
@@ -110,9 +114,14 @@ export function MonthlyChart({
   savedGoals,
   onSaveGoals,
   onResetGoals,
+  goalApplies,
 }: Props) {
   const [editing, setEditing] = useState(false);
-  const data = bars.map((b) => ({ ...b, goalValue: b.goal ?? 0 }));
+  const data = bars.map((b) => ({
+    ...b,
+    goalValue: goalApplies ? (b.goal ?? 0) : 0,
+    showGoal: goalApplies,
+  }));
   const hasOutside = bars.some((b) => !b.inPeriod);
 
   return (
@@ -123,7 +132,9 @@ export function MonthlyChart({
             Cotações fechadas por mês
           </h2>
           <p className="text-sm text-muted-foreground">
-            Quantidade de cotações fechadas em cada mês, com a meta mensal.
+            {goalApplies
+              ? 'Quantidade de cotações fechadas em cada mês, com a meta mensal.'
+              : 'Quantidade de cotações fechadas em cada mês, com os filtros ativos. A meta é da operação inteira e fica fora do gráfico enquanto houver filtro.'}
           </p>
         </div>
         <Button
@@ -209,13 +220,15 @@ export function MonthlyChart({
             Fora do período (contexto)
           </li>
         ) : null}
-        <li className="flex items-center gap-1.5">
-          <span
-            className="h-[3px] w-3.5 rounded-full bg-brand-orange"
-            aria-hidden
-          />
-          Meta do mês
-        </li>
+        {goalApplies ? (
+          <li className="flex items-center gap-1.5">
+            <span
+              className="h-[3px] w-3.5 rounded-full bg-brand-orange"
+              aria-hidden
+            />
+            Meta do mês
+          </li>
+        ) : null}
       </ul>
 
       <GoalsDialog

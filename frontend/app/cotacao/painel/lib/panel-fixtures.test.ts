@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 
 import { buildOfflineFixtures } from '../../../../lib/offline/fixtures.ts';
 import {
+  PANEL_ANALYSTS,
   buildPanelQuotations,
   countryFromOrigin,
   DEFAULT_MONTHLY_GOAL,
@@ -98,4 +99,47 @@ test('os quatro modais e mais de dez agentes aparecem no ano', () => {
   );
   assert.equal(new Set(closed.map((r) => r.modal)).size, 4);
   assert.ok(new Set(closed.map((r) => r.winnerAgent)).size > 10);
+});
+
+test('toda cotação tem analista (3 ou 4 fictícios) e o cliente tem um analista só', () => {
+  const rows = buildPanelQuotations(TODAY);
+  const byClient = new Map<string, Set<string>>();
+  for (const r of rows) {
+    assert.ok(
+      r.analyst && PANEL_ANALYSTS.includes(r.analyst as never),
+      r.reference,
+    );
+    byClient.set(
+      r.client,
+      (byClient.get(r.client) ?? new Set()).add(r.analyst!),
+    );
+  }
+  for (const [client, set] of byClient) assert.equal(set.size, 1, client);
+  const used = new Set(rows.map((r) => r.analyst));
+  assert.ok(used.size >= 3 && used.size <= 4);
+});
+
+test('origem: as do Cliente Demo vêm do portal; da carteira, parte do portal', () => {
+  const rows = buildPanelQuotations(TODAY);
+  const demo = rows.filter((r) => r.client === 'Cliente Demo');
+  assert.ok(demo.every((r) => r.source === 'PORTAL'));
+  const others = rows.filter((r) => r.client !== 'Cliente Demo');
+  const portal = others.filter((r) => r.source === 'PORTAL').length;
+  const share = portal / others.length;
+  assert.ok(share > 0.15 && share < 0.5, `portal: ${share}`);
+  assert.ok(
+    rows
+      .filter((r) => r.client === 'Agro Modelo')
+      .every((r) => r.source === 'FREITAS'),
+  );
+});
+
+const SNAPSHOT = { rows: 662, closed: 315 };
+
+test('analista e origem não mudam os números de antes (o sorteio é o mesmo)', () => {
+  const rows = buildPanelQuotations(TODAY);
+  const closed = rows.filter((r) => r.state === 'FECHADA');
+  // Retrato tirado antes de acrescentar analista e origem.
+  assert.equal(rows.length, SNAPSHOT.rows);
+  assert.equal(closed.length, SNAPSHOT.closed);
 });

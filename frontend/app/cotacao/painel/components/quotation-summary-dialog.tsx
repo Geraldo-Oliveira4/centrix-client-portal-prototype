@@ -2,6 +2,7 @@
 
 import type { ReactNode } from 'react';
 import type { PanelQuotation } from '@/types/quotation-panel';
+import { PANEL_SOURCE_LABELS } from '@/types/quotation-panel';
 import { PANEL_MODAL_LABELS } from '@/types/quotation-panel';
 import {
   Dialog,
@@ -116,6 +117,10 @@ export function QuotationSummaryDialog({
                 {q.modal ? PANEL_MODAL_LABELS[q.modal] : '—'}
               </Row>
               <Row label="Agente vencedor">{q.winnerAgent ?? '—'}</Row>
+              <Row label="Analista">{q.analyst ?? '—'}</Row>
+              <Row label="Origem do pedido">
+                {PANEL_SOURCE_LABELS[q.source]}
+              </Row>
             </dl>
 
             <div>

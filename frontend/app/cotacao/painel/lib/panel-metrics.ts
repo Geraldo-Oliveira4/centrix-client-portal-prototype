@@ -17,13 +17,20 @@ import type {
   ClosedSortKey,
   MonthBar,
   MonthlyGoals,
+  PanelFilterChip,
+  PanelFilterKey,
+  PanelFilterOption,
+  PanelFilters,
   PanelPeriod,
   PanelPeriodPreset,
   PanelQuotation,
   Ranking,
   SlaResult,
 } from '../../../../types/quotation-panel.ts';
-import { PANEL_MODAL_LABELS } from '../../../../types/quotation-panel.ts';
+import {
+  PANEL_MODAL_LABELS,
+  PANEL_SOURCE_LABELS,
+} from '../../../../types/quotation-panel.ts';
 
 const HOUR_MS = 3_600_000;
 const DAY_MS = 86_400_000;
@@ -278,6 +285,247 @@ export const modalKey = (q: PanelQuotation) =>
 export const countryKey = (q: PanelQuotation) => q.country;
 
 // ---------------------------------------------------------------------------
+// Filtros (cliente, modal, agente, analista, origem e país)
+// ---------------------------------------------------------------------------
+//
+// Regras:
+//   - Dimensões se combinam com E; valores da mesma dimensão, com OU.
+//   - Lista vazia = dimensão sem filtro. Linha sem o campo (sem agente
+//     vencedor, sem país) nunca casa com um filtro ativo naquela dimensão.
+//   - Agente é o agente VENCEDOR, que só existe na cotação fechada. Com filtro
+//     de agente sobram só fechadas, e a assertividade daria 100% por
+//     construção: por isso ela não se aplica (`assertivenessApplies`).
+//   - A meta mensal é da operação inteira. Com qualquer filtro ativo, comparar
+//     um recorte com ela seria comparar coisas diferentes (`goalApplies`).
+
+export const FILTER_KEYS: PanelFilterKey[] = [
+  'clients',
+  'modals',
+  'agents',
+  'analysts',
+  'sources',
+  'countries',
+];
+
+export const FILTER_DIMENSION_LABELS: Record<PanelFilterKey, string> = {
+  clients: 'Cliente',
+  modals: 'Modal',
+  agents: 'Agente',
+  analysts: 'Analista',
+  sources: 'Origem',
+  countries: 'País',
+};
+
+export const EMPTY_FILTERS: PanelFilters = {
+  clients: [],
+  modals: [],
+  agents: [],
+  analysts: [],
+  sources: [],
+  countries: [],
+};
+
+function fieldOf(q: PanelQuotation, key: PanelFilterKey): string | null {
+  switch (key) {
+    case 'clients':
+      return q.client;
+    case 'modals':
+      return q.modal;
+    case 'agents':
+      return q.winnerAgent;
+    case 'analysts':
+      return q.analyst;
+    case 'sources':
+      return q.source;
+    case 'countries':
+      return q.country;
+  }
+}
+
+/** Rótulo de um valor de filtro (modal e origem guardam código). */
+export function filterValueLabel(key: PanelFilterKey, value: string): string {
+  if (key === 'modals')
+    return (
+      PANEL_MODAL_LABELS[value as keyof typeof PANEL_MODAL_LABELS] ?? value
+    );
+  if (key === 'sources')
+    return (
+      PANEL_SOURCE_LABELS[value as keyof typeof PANEL_SOURCE_LABELS] ?? value
+    );
+  return value;
+}
+
+export function matchesFilters(
+  q: PanelQuotation,
+  filters: PanelFilters,
+): boolean {
+  for (const key of FILTER_KEYS) {
+    const wanted = filters[key];
+    if (wanted.length === 0) continue;
+    const field = fieldOf(q, key);
+    if (field === null || !wanted.includes(field)) return false;
+  }
+  return true;
+}
+
+export function applyFilters(
+  rows: PanelQuotation[],
+  filters: PanelFilters,
+): PanelQuotation[] {
+  return hasActiveFilters(filters)
+    ? rows.filter((q) => matchesFilters(q, filters))
+    : rows;
+}
+
+export function activeFilterCount(filters: PanelFilters): number {
+  return FILTER_KEYS.reduce((n, key) => n + filters[key].length, 0);
+}
+
+export function hasActiveFilters(filters: PanelFilters): boolean {
+  return activeFilterCount(filters) > 0;
+}
+
+/** Liga ou desliga um valor numa dimensão (seleção múltipla). */
+export function toggleFilterValue(
+  filters: PanelFilters,
+  key: PanelFilterKey,
+  value: string,
+): PanelFilters {
+  const current = filters[key];
+  return {
+    ...filters,
+    [key]: current.includes(value)
+      ? current.filter((v) => v !== value)
+      : [...current, value],
+  };
+}
+
+/** O X do chip: tira um valor. */
+export function removeFilterValue(
+  filters: PanelFilters,
+  key: PanelFilterKey,
+  value: string,
+): PanelFilters {
+  return { ...filters, [key]: filters[key].filter((v) => v !== value) };
+}
+
+/** "Limpar filtros": tudo, inclusive o país vindo do ranking. O período fica. */
+export function clearFilters(): PanelFilters {
+  return { ...EMPTY_FILTERS };
+}
+
+export type RankingDimension = 'agent' | 'modal' | 'country';
+
+const RANKING_FILTER_KEY: Record<RankingDimension, PanelFilterKey> = {
+  agent: 'agents',
+  modal: 'modals',
+  country: 'countries',
+};
+
+/** Rótulo de linha do ranking -> valor do filtro (modal volta a ser código). */
+function rankingValue(dimension: RankingDimension, label: string): string {
+  if (dimension !== 'modal') return label;
+  const found = (Object.entries(PANEL_MODAL_LABELS) as [string, string][]).find(
+    ([, l]) => l === label,
+  );
+  return found ? found[0] : label;
+}
+
+/**
+ * Clique numa barra de ranking: aquele valor passa a ser o filtro da dimensão
+ * (substitui o que havia nela, é um recorte "só este"). Clicar de novo na barra
+ * que já é o filtro único da dimensão tira o filtro.
+ */
+export function applyRankingClick(
+  filters: PanelFilters,
+  dimension: RankingDimension,
+  label: string,
+): PanelFilters {
+  const key = RANKING_FILTER_KEY[dimension];
+  const value = rankingValue(dimension, label);
+  const current = filters[key];
+  const only = current.length === 1 && current[0] === value;
+  return { ...filters, [key]: only ? [] : [value] };
+}
+
+/** A barra do ranking está ativa como filtro? */
+export function isRankingActive(
+  filters: PanelFilters,
+  dimension: RankingDimension,
+  label: string,
+): boolean {
+  return filters[RANKING_FILTER_KEY[dimension]].includes(
+    rankingValue(dimension, label),
+  );
+}
+
+/** Chips dos filtros ativos, na ordem das dimensões e da escolha. */
+export function filterChips(filters: PanelFilters): PanelFilterChip[] {
+  return FILTER_KEYS.flatMap((key) =>
+    filters[key].map((value) => ({
+      key,
+      value,
+      label: `${FILTER_DIMENSION_LABELS[key]}: ${filterValueLabel(key, value)}`,
+    })),
+  );
+}
+
+/**
+ * Opções de um seletor: os valores que existem na carteira inteira (não só no
+ * período, para a lista não mudar ao trocar o período), em ordem alfabética;
+ * modal e origem na ordem fixa dos rótulos. Valor já escolhido que não existe
+ * mais nos dados continua na lista, para poder ser desmarcado.
+ */
+export function filterOptions(
+  rows: PanelQuotation[],
+  key: PanelFilterKey,
+  selected: string[] = [],
+): PanelFilterOption[] {
+  const present = new Set<string>(selected);
+  for (const q of rows) {
+    const v = fieldOf(q, key);
+    if (v) present.add(v);
+  }
+  const fixedOrder =
+    key === 'modals'
+      ? Object.keys(PANEL_MODAL_LABELS)
+      : key === 'sources'
+        ? Object.keys(PANEL_SOURCE_LABELS)
+        : null;
+  const values = fixedOrder
+    ? fixedOrder.filter((v) => present.has(v))
+    : Array.from(present).sort((a, b) => a.localeCompare(b, 'pt-BR'));
+  return values.map((value) => ({
+    value,
+    label: filterValueLabel(key, value),
+  }));
+}
+
+export function assertivenessApplies(filters: PanelFilters): boolean {
+  return filters.agents.length === 0;
+}
+
+export function goalApplies(filters: PanelFilters): boolean {
+  return !hasActiveFilters(filters);
+}
+
+/**
+ * Nada para mostrar no período: nenhuma cotação pedida, com RFQ enviada ou
+ * fechada dentro dele. É o que decide o estado vazio da tela inteira.
+ */
+export function isPanelEmpty(
+  rows: PanelQuotation[],
+  period: PanelPeriod,
+): boolean {
+  return !rows.some(
+    (q) =>
+      inPeriod(brtDay(q.requestedAt), period) ||
+      (q.rfqSentAt !== null && inPeriod(brtDay(q.rfqSentAt), period)) ||
+      (q.closedAt !== null && inPeriod(brtDay(q.closedAt), period)),
+  );
+}
+
+// ---------------------------------------------------------------------------
 // Assertividade
 // ---------------------------------------------------------------------------
 
@@ -432,7 +680,7 @@ function normalize(text: string): string {
   return text.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 }
 
-/** Busca por referência, cliente, rota, modal ou agente; sem acento e sem caixa. */
+/** Busca por referência, cliente, rota, modal, agente ou analista; sem acento e sem caixa. */
 export function searchClosed(
   rows: PanelQuotation[],
   query: string,
@@ -448,6 +696,7 @@ export function searchClosed(
         row.country ?? '',
         row.modal ? PANEL_MODAL_LABELS[row.modal] : '',
         row.winnerAgent ?? '',
+        row.analyst ?? '',
       ].join(' '),
     ).includes(q),
   );
