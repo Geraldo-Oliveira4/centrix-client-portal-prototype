@@ -13,6 +13,7 @@ import {
   createOfflineBackend,
   OFFLINE_UPLOAD_REFUSAL,
 } from './offline-backend.ts';
+import { frequentQuotations } from '../../app/portal/_shared/demo/frequent-quotations.ts';
 
 const TODAY = '2026-11-12';
 const backend = () => createOfflineBackend(buildOfflineFixtures(TODAY));
@@ -43,7 +44,8 @@ test('troca de fonte: as rotas de leitura do portal respondem no formato da API'
     );
   }
   // 22: as cotações 21 (cenário aéreo da PO da 0016) e 22 (cotando, sem proposta), da Visão geral.
-  assert.equal(quotations.total, 22);
+  // 31: + as nove FECHADA repetidas (0023..0031) das cotações frequentes da Nova Cotação.
+  assert.equal(quotations.total, 31);
 
   const shipments = b.handle('GET', '/portal/shipments?x=1').data as {
     items: { id: string }[];
@@ -277,4 +279,34 @@ test('COT-2026-0016 declara a carga (2 pallets, 850 kg); as demais cotações of
   const q17 = quotations.find((q) => q.id === 'offline-quote-17')!;
   assert.equal(q17.totals, undefined);
   assert.deepEqual(q17.volumes, []);
+});
+
+test('cotações repetidas: três combinações FECHADA usadas 4, 3 e 2 vezes nos últimos 90 dias', () => {
+  for (const today of ['2026-11-12', '2026-12-10']) {
+    const { quotations } = buildOfflineFixtures(today);
+    const cards = frequentQuotations(quotations);
+    assert.deepEqual(
+      cards.map((c) => [c.product, c.modal, c.count]),
+      [
+        ['Chapas de aço galvanizado', 'Marítimo', 4],
+        ['Equipamentos eletrônicos', 'Aéreo', 3],
+        ['Fios têxteis', 'Marítimo', 2],
+      ],
+    );
+    const repeated = quotations.filter((q) =>
+      cards.some((c) => c.product === q.product),
+    );
+    assert.equal(repeated.length, 9);
+    const oldest = addDays(today, -90);
+    for (const q of repeated) {
+      assert.equal(q.state, 'FECHADA');
+      assert.ok(q.created_at.slice(0, 10) >= oldest, q.reference);
+      assert.ok(q.created_at.slice(0, 10) < today, q.reference);
+      // Valor e peso não existem nelas: o cartão nunca teria de onde copiá-los.
+      assert.equal(q.declared_value, null);
+    }
+    // Referências únicas em toda a fixture.
+    const refs = quotations.map((q) => q.reference);
+    assert.equal(new Set(refs).size, refs.length);
+  }
 });

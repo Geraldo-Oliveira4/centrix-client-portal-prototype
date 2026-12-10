@@ -307,6 +307,7 @@ export interface ObservationSuggestion {
   field: 'data_limite_necessidade' | 'carga_perigosa' | 'insurance_required';
   value: string;
   question: string;
+  acceptLabel?: string;
 }
 
 export type ManualFormHelpField =

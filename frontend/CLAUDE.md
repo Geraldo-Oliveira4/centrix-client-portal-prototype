@@ -1588,7 +1588,14 @@ carga → ③ Agentes e prazo → ④ Revisar e enviar. Com a flag desligada a t
   vence e o que o cliente digitou fica), nunca valor nem peso (`CARD_FIELDS`
   é lista de permissão). O exportador entra se o nome bater com um cadastrado.
   Sem histórico o bloco não aparece; o painel de demonstração (seção interna
-  "Nova Cotação") simula esse cliente.
+  "Nova Cotação") simula esse cliente. Uso único lê "Última em DD/MM"; mais de
+  um, "Usada N vezes, última em DD/MM". As fixtures offline têm três
+  combinações FECHADA repetidas 4, 3 e 2 vezes (COT-2026-0023..0031,
+  `REPEATED_QUOTATIONS`, sem embarque), travadas em `offline-backend.test.ts`.
+- **Sugestão do seguro** ("Temos seguro próprio"): "Você escreveu que tem
+  seguro próprio. Responder “Não” ao seguro do agente de cargas?", com "Sim,
+  responder Não" (`acceptLabel`, opcional; as outras sugestões seguem com
+  "Usar") e "Ignorar". No ④: "Responder “Não” (seguro próprio)?".
 - **Agentes do ③**: os ativos de `GET /portal/agents`, divididos por
   `agent-route-history.ts` (ilustrativo, mesma semente `seededInt` da
   Inteligência, chaveada por agente + rota). A escolha vai no snapshot da

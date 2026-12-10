@@ -54,7 +54,7 @@ test('agrupa por rota + modal + mercadoria e conta a frequência', () => {
   assert.equal(cards[0].product, 'Rolamentos industriais');
   assert.equal(cards[0].usage, 'Usada 3 vezes, última em 04/11');
   assert.equal(cards[1].modal, 'Aéreo');
-  assert.equal(cards[1].usage, 'Usada 1 vez, última em 01/10');
+  assert.equal(cards[1].usage, 'Última em 01/10');
 });
 
 test('os valores do cartão vêm da cotação MAIS RECENTE do grupo', () => {
@@ -217,6 +217,6 @@ test('sem cartão, nada muda; a entrada não é mutada', () => {
 });
 
 test('frase de uso', () => {
-  assert.equal(usageLine(1, '2026-01-08'), 'Usada 1 vez, última em 08/01');
+  assert.equal(usageLine(1, '2026-01-08'), 'Última em 08/01');
   assert.equal(usageLine(4, '2026-12-31'), 'Usada 4 vezes, última em 31/12');
 });

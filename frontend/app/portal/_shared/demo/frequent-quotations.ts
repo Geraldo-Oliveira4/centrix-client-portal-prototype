@@ -63,7 +63,7 @@ export interface FrequentQuotation {
   count: number;
   /** Data da mais recente, `AAAA-MM-DD`. */
   lastDate: string;
-  /** "Usada 3 vezes, última em 04/11". */
+  /** "Usada 3 vezes, última em 04/11", ou "Última em 04/11" com um uso só. */
   usage: string;
   /** Valores no código do formulário, tirados da cotação MAIS RECENTE do grupo. */
   values: CardValues;
@@ -122,9 +122,10 @@ export function shortDate(day: string): string {
   return m && d ? `${d}/${m}` : day;
 }
 
+/** "Usada 3 vezes, última em 04/11"; com um uso só, "Última em 04/11". */
 export function usageLine(count: number, lastDate: string): string {
-  const times = count === 1 ? '1 vez' : `${count} vezes`;
-  return `Usada ${times}, última em ${shortDate(lastDate)}`;
+  if (count <= 1) return `Última em ${shortDate(lastDate)}`;
+  return `Usada ${count} vezes, última em ${shortDate(lastDate)}`;
 }
 
 function valuesOf(q: PastQuotation): CardValues {

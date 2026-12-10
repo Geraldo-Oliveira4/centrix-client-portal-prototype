@@ -501,6 +501,114 @@ function airProposal(p: PortalProposal): PortalProposal {
   };
 }
 
+// COTAÇÕES REPETIDAS (10/12/2026), para "Começar de uma cotação frequente" da
+// Nova Cotação mostrar frequência: três combinações de rota + modal +
+// mercadoria, usadas 4, 3 e 2 vezes, todas FECHADA e espalhadas nos últimos 90
+// dias. Nenhuma delas repete uma combinação que já existe acima, então as
+// contagens são exatas. Não têm embarque (o histórico de Meus Embarques não
+// mudou) e aparecem em Aprovadas, no Histórico e na soma de Economia. Tudo
+// fictício. Referências 0023..0031, fora da faixa das criadas offline (0100+).
+interface RepeatedQuotationSpec {
+  product: string;
+  modal: 'MARITIMO' | 'AEREO';
+  tipoEmbarque: 'FCL' | 'LCL' | null;
+  origin: string;
+  destination: string;
+  airport?: { origin: string; destination: string };
+  incoterm: string;
+  insurance: boolean;
+  exporter: string;
+  observations: string | null;
+  /** Dias atrás de cada uso, do mais antigo para o mais recente. */
+  createdDaysAgo: number[];
+}
+
+const REPEATED_QUOTATIONS: RepeatedQuotationSpec[] = [
+  {
+    product: 'Chapas de aço galvanizado',
+    modal: 'MARITIMO',
+    tipoEmbarque: 'FCL',
+    origin: 'Busan, Coreia do Sul',
+    destination: 'Santos',
+    incoterm: 'FOB',
+    insurance: false,
+    exporter: 'Fornecedor Exemplo Ásia',
+    observations: 'Chapas amarradas em fardos; não empilhar mais de dois.',
+    createdDaysAgo: [84, 58, 31, 9],
+  },
+  {
+    product: 'Equipamentos eletrônicos',
+    modal: 'AEREO',
+    tipoEmbarque: null,
+    origin: 'Shanghai, China',
+    destination: 'Campinas',
+    airport: { origin: 'Xangai (PVG)', destination: 'Campinas (Viracopos)' },
+    incoterm: 'FCA',
+    insurance: true,
+    exporter: 'Fornecedor Exemplo Ásia',
+    observations: null,
+    createdDaysAgo: [76, 44, 16],
+  },
+  {
+    product: 'Fios têxteis',
+    modal: 'MARITIMO',
+    tipoEmbarque: 'LCL',
+    origin: 'Hamburgo, Alemanha',
+    destination: 'Itajaí',
+    incoterm: 'EXW',
+    insurance: true,
+    exporter: 'Fornecedor Exemplo Europa',
+    observations: null,
+    createdDaysAgo: [63, 24],
+  },
+];
+
+function buildRepeatedQuotations(today: string): PortalQuotation[] {
+  const date = (offset: number) => addDays(today, offset);
+  let ref = 23;
+  return REPEATED_QUOTATIONS.flatMap((spec) =>
+    spec.createdDaysAgo.map((daysAgo) => {
+      const id = 'offline-quote-' + ref;
+      const reference = 'COT-2026-' + String(ref).padStart(4, '0');
+      const winner = {
+        ...winningProposal(id, ref, today),
+        received_at: date(-daysAgo + 1) + 'T12:00:00Z',
+      };
+      const closedAt = date(-daysAgo + 3) + 'T12:00:00Z';
+      ref += 1;
+      return {
+        ...blankQuotation(),
+        id,
+        reference,
+        state: 'FECHADA',
+        modal: spec.modal,
+        tipo_embarque: spec.tipoEmbarque,
+        data_cotacao: date(-daysAgo),
+        origin: spec.origin,
+        porto_embarque: spec.airport ? null : spec.origin.split(',')[0],
+        porto_destino: spec.airport ? [] : [spec.destination],
+        aeroporto_embarque: spec.airport?.origin ?? null,
+        aeroporto_destino: spec.airport ? [spec.airport.destination] : null,
+        incoterm: spec.incoterm,
+        product: spec.product,
+        insurance_required: spec.insurance,
+        observations: spec.observations,
+        exporter_name: spec.exporter,
+        client_reference: 'PO-' + (4580 + ref),
+        desired_deadline: date(-daysAgo + 2),
+        created_at: date(-daysAgo) + 'T12:00:00Z',
+        updated_at: closedAt,
+        closed_at: closedAt,
+        created_via_portal: false,
+        proposals: [winner],
+        proposals_count: 1,
+        best_proposal: winner,
+        winning_agent_id: winner.agent_id,
+      } as PortalQuotation;
+    }),
+  );
+}
+
 export interface OfflineFixtures {
   today: string;
   client: PortalClient;
@@ -647,7 +755,7 @@ export function buildOfflineFixtures(today: string): OfflineFixtures {
   return {
     today,
     client: OFFLINE_CLIENT,
-    quotations: [...closed, ...active],
+    quotations: [...closed, ...active, ...buildRepeatedQuotations(today)],
     shipments,
     agents,
     preferences: {
