@@ -14,6 +14,7 @@
 
 import type {
   AssertivenessResult,
+  AssertivenessScope,
   ClosedSortKey,
   MonthBar,
   MonthlyGoals,
@@ -510,48 +511,97 @@ export function goalApplies(filters: PanelFilters): boolean {
 }
 
 /**
- * Nada para mostrar no período: nenhuma cotação pedida, com RFQ enviada ou
- * fechada dentro dele. É o que decide o estado vazio da tela inteira.
+ * Nada para mostrar no período: nenhuma cotação pedida, com RFQ enviada,
+ * enviada ao cliente, fechada ou perdida dentro dele. É o que decide o estado
+ * vazio da tela inteira.
  */
 export function isPanelEmpty(
   rows: PanelQuotation[],
   period: PanelPeriod,
 ): boolean {
+  const hit = (iso: string | null) =>
+    iso !== null && inPeriod(brtDay(iso), period);
   return !rows.some(
     (q) =>
-      inPeriod(brtDay(q.requestedAt), period) ||
-      (q.rfqSentAt !== null && inPeriod(brtDay(q.rfqSentAt), period)) ||
-      (q.closedAt !== null && inPeriod(brtDay(q.closedAt), period)),
+      hit(q.requestedAt) ||
+      hit(q.rfqSentAt) ||
+      hit(q.sentToClientAt) ||
+      hit(q.closedAt) ||
+      hit(q.lostAt),
   );
 }
 
 // ---------------------------------------------------------------------------
-// Assertividade
+// Assertividade (definição do Orsi, 11/12/2026)
 // ---------------------------------------------------------------------------
 
 /**
- * Assertividade = fechadas ÷ cotações com RFQ enviada no período.
- * Coorte pela data de envio da RFQ: das cotações cuja RFQ saiu no período,
- * quantas já estão FECHADAS. Contar as duas pontas por datas próprias poderia
- * passar de 100%. Cotação recente ainda em aberto pesa contra — é o retrato de
- * hoje, não o desfecho final.
+ * Assertividade = cotações FECHADAS no período ÷ cotações FEITAS no período.
+ * "Feita" é a cotação enviada ao cliente. Cada ponta conta pela própria data
+ * (fechamento e envio ao cliente), então num período curto a taxa pode, em
+ * tese, passar de 100%: fechamentos de cotações feitas no período anterior.
+ *
+ * Duas visões, com o mesmo denominador: "Só homologados" conta no numerador só
+ * o fechamento com agente homologado (o que a Freitas rentabiliza); "Todos"
+ * conta qualquer fechamento.
  */
 export function assertiveness(
   rows: PanelQuotation[],
   period: PanelPeriod,
 ): AssertivenessResult {
-  let withRfq = 0;
-  let closed = 0;
+  let made = 0;
+  let closedAll = 0;
+  let closedHomologated = 0;
   for (const q of rows) {
-    if (!q.rfqSentAt || !inPeriod(brtDay(q.rfqSentAt), period)) continue;
-    withRfq += 1;
-    if (q.state === 'FECHADA') closed += 1;
+    if (q.sentToClientAt && inPeriod(brtDay(q.sentToClientAt), period))
+      made += 1;
+    const day = closedDay(q);
+    if (day !== null && inPeriod(day, period)) {
+      closedAll += 1;
+      if (q.winnerHomologated === true) closedHomologated += 1;
+    }
   }
-  return { withRfq, closed, rate: withRfq > 0 ? closed / withRfq : null };
+  return {
+    made,
+    closedAll,
+    closedHomologated,
+    rateAll: made > 0 ? closedAll / made : null,
+    rateHomologated: made > 0 ? closedHomologated / made : null,
+  };
+}
+
+/** A taxa e o numerador da visão escolhida no cartão. */
+export function assertivenessView(
+  r: AssertivenessResult,
+  scope: AssertivenessScope,
+): { closed: number; rate: number | null } {
+  return scope === 'homologados'
+    ? { closed: r.closedHomologated, rate: r.rateHomologated }
+    : { closed: r.closedAll, rate: r.rateAll };
 }
 
 // ---------------------------------------------------------------------------
-// SLA de envio das RFQs (horas úteis)
+// Motivos de não fechamento
+// ---------------------------------------------------------------------------
+
+/**
+ * Cotações feitas que não fecharam (DECLINADA ou CANCELADO depois do envio ao
+ * cliente), com o desfecho dentro do período. Sem motivo registrado, a linha
+ * sai do ranking e conta em `missing`.
+ */
+export function lostInPeriod(
+  rows: PanelQuotation[],
+  period: PanelPeriod,
+): PanelQuotation[] {
+  return rows.filter(
+    (q) => q.lostAt !== null && inPeriod(brtDay(q.lostAt), period),
+  );
+}
+
+export const lossReasonKey = (q: PanelQuotation) => q.lossReason;
+
+// ---------------------------------------------------------------------------
+// SLA de envio: da RFQ aos agentes até a cotação ao cliente
 // ---------------------------------------------------------------------------
 
 export interface BusinessHours {
@@ -566,8 +616,8 @@ export const DEFAULT_BUSINESS_HOURS: BusinessHours = {
   startHour: 8,
   endHour: 18,
 };
-/** Meta padrão de SLA, em horas úteis. Definição a confirmar com o Orsi. */
-export const DEFAULT_SLA_HOURS = 4;
+/** Meta padrão de SLA, em horas CORRIDAS (Orsi, 11/12/2026). */
+export const DEFAULT_SLA_HOURS = 24;
 
 /** Instante ISO -> milissegundos no "relógio de Brasília" (lidos com getters UTC). */
 function toBrtMs(iso: string): number {
@@ -577,6 +627,12 @@ function toBrtMs(iso: string): number {
 function isWeekday(dayStartMs: number): boolean {
   const dow = new Date(dayStartMs).getUTCDay();
   return dow >= 1 && dow <= 5;
+}
+
+/** Horas corridas entre dois instantes (0 se o fim vem antes do início). */
+export function hoursBetween(startIso: string, endIso: string): number {
+  const ms = new Date(endIso).getTime() - new Date(startIso).getTime();
+  return ms > 0 ? ms / HOUR_MS : 0;
 }
 
 /** Horas úteis entre dois instantes (0 se o fim vem antes do início). */
@@ -632,10 +688,15 @@ export function addBusinessHours(
   return new Date(cursor - BRT_OFFSET_HOURS * HOUR_MS).toISOString();
 }
 
+/** Estados em que a cotação parou sem ser enviada ao cliente nem estar a caminho. */
+const STOPPED_STATES = new Set(['CANCELADO', 'DECLINADA']);
+
 /**
- * SLA de envio: tempo entre o pedido do cliente e o envio das RFQs, em horas
- * úteis. Coorte pela data do PEDIDO no período. Pedido ainda sem RFQ fica fora
- * da média e é contado em `pending`.
+ * SLA de envio = do envio da RFQ aos agentes até o envio da cotação ao cliente.
+ * Coorte pela data da RFQ no período. A meta é em horas CORRIDAS; a média sai
+ * nas duas réguas (corridas e úteis). RFQ enviada e cotação ainda não enviada
+ * fica fora da média e conta em `pending` (cotação que parou antes, cancelada
+ * ou declinada, não conta em lugar nenhum).
  */
 export function slaSummary(
   rows: PanelQuotation[],
@@ -647,15 +708,17 @@ export function slaSummary(
   let within = 0;
   let pending = 0;
   let sum = 0;
+  let sumBusiness = 0;
   for (const q of rows) {
-    if (!inPeriod(brtDay(q.requestedAt), period)) continue;
-    if (!q.rfqSentAt) {
-      if (q.state !== 'CANCELADO' && q.state !== 'DECLINADA') pending += 1;
+    if (!q.rfqSentAt || !inPeriod(brtDay(q.rfqSentAt), period)) continue;
+    if (!q.sentToClientAt) {
+      if (!STOPPED_STATES.has(q.state)) pending += 1;
       continue;
     }
-    const h = businessHoursBetween(q.requestedAt, q.rfqSentAt, hours);
+    const h = hoursBetween(q.rfqSentAt, q.sentToClientAt);
     measured += 1;
     sum += h;
+    sumBusiness += businessHoursBetween(q.rfqSentAt, q.sentToClientAt, hours);
     if (h <= goalHours) within += 1;
   }
   return {
@@ -663,6 +726,7 @@ export function slaSummary(
     within,
     pending,
     avgHours: measured > 0 ? sum / measured : null,
+    avgBusinessHours: measured > 0 ? sumBusiness / measured : null,
     withinRate: measured > 0 ? within / measured : null,
   };
 }
@@ -719,6 +783,8 @@ function sortValue(
       return q.winnerAgent;
     case 'value':
       return q.valueBrl;
+    case 'sentToClientAt':
+      return q.sentToClientAt ? new Date(q.sentToClientAt).getTime() : null;
     case 'closedAt':
       return q.closedAt ? new Date(q.closedAt).getTime() : null;
   }

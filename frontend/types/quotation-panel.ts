@@ -43,9 +43,26 @@ export interface PanelQuotation {
   requestedAt: string;
   /** Envio das RFQs aos agentes. `null`: RFQ ainda não enviada. */
   rfqSentAt: string | null;
+  /**
+   * Envio da cotação ao cliente (a cotação "feita"). `null`: ainda não saiu,
+   * ou a cotação parou antes (sem resposta dos agentes, cancelada no preparo).
+   */
+  sentToClientAt: string | null;
   /** Fechamento. Só cotação FECHADA tem. */
   closedAt: string | null;
   winnerAgent: string | null;
+  /**
+   * O agente vencedor é homologado pela Freitas (o fechamento que ela
+   * rentabiliza). `null` quando não há agente vencedor.
+   */
+  winnerHomologated: boolean | null;
+  /**
+   * Desfecho sem fechamento (DECLINADA ou CANCELADO depois de a cotação ter
+   * sido enviada ao cliente): quando e por quê. `null` nos dois quando não se
+   * aplica; motivo pode faltar mesmo com data (não registrado).
+   */
+  lostAt: string | null;
+  lossReason: string | null;
   valueBrl: number | null;
   /** Analista responsável pela cotação. */
   analyst: string | null;
@@ -117,21 +134,32 @@ export interface Ranking {
   missing: number;
 }
 
+/** As duas visões do cartão de assertividade. */
+export type AssertivenessScope = 'homologados' | 'todos';
+
 export interface AssertivenessResult {
-  withRfq: number;
-  closed: number;
-  /** `null` quando nenhuma RFQ foi enviada no período (a tela mostra "—"). */
-  rate: number | null;
+  /** Cotações feitas (enviadas ao cliente) no período. */
+  made: number;
+  /** Fechadas no período, qualquer agente. */
+  closedAll: number;
+  /** Fechadas no período com agente homologado. */
+  closedHomologated: number;
+  /** `null` quando nenhuma cotação foi feita no período (a tela mostra "—"). */
+  rateAll: number | null;
+  rateHomologated: number | null;
 }
 
 export interface SlaResult {
-  /** Pedidos do período com RFQ enviada (entram na média). */
+  /** Cotações com RFQ no período já enviadas ao cliente (entram na média). */
   measured: number;
-  /** Desses, quantos dentro da meta. */
+  /** Desses, quantos dentro da meta (em horas corridas). */
   within: number;
-  /** Pedidos do período ainda sem RFQ: fora da média. */
+  /** RFQ enviada no período e cotação ainda não enviada ao cliente. */
   pending: number;
+  /** Média em horas corridas. */
   avgHours: number | null;
+  /** Média em horas úteis (seg–sex, 8h–18h de Brasília). */
+  avgBusinessHours: number | null;
   withinRate: number | null;
 }
 
@@ -142,4 +170,5 @@ export type ClosedSortKey =
   | 'modal'
   | 'agent'
   | 'value'
+  | 'sentToClientAt'
   | 'closedAt';

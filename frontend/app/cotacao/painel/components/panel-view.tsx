@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from 'react';
 import { PageTitle } from '@arboria-tech/arboria-ui';
-import { Globe2, SearchX, Truck, Users } from 'lucide-react';
+import { Globe2, SearchX, ThumbsDown, Truck, Users } from 'lucide-react';
 import type {
   PanelFilterKey,
   PanelFilterOption,
@@ -25,6 +25,8 @@ import {
   hasActiveFilters,
   isPanelEmpty,
   isRankingActive,
+  lossReasonKey,
+  lostInPeriod,
   removeFilterValue,
   toggleFilterValue,
   closedInPeriod,
@@ -103,6 +105,8 @@ export function PanelView({ today }: { today: string }) {
   const agents = useMemo(() => rankBy(closed, agentKey, 10), [closed]);
   const modals = useMemo(() => rankBy(closed, modalKey, 10), [closed]);
   const countries = useMemo(() => rankBy(closed, countryKey, 10), [closed]);
+  const lost = useMemo(() => lostInPeriod(rows, period), [rows, period]);
+  const lossReasons = useMemo(() => rankBy(lost, lossReasonKey, 10), [lost]);
 
   return (
     <div className="flex min-w-0 flex-col gap-6 pb-10">
@@ -115,7 +119,7 @@ export function PanelView({ today }: { today: string }) {
             </span>
           </div>
           <p className="text-sm text-muted-foreground">
-            Fechamentos, metas, agentes e SLA de envio ·{' '}
+            Fechamentos, metas, assertividade, agentes e SLA de envio ·{' '}
             <span className="whitespace-nowrap">{formatPeriod(period)}</span>
           </p>
         </div>
@@ -214,6 +218,42 @@ export function PanelView({ today }: { today: string }) {
                 isActive={(label) => isRankingActive(filters, 'country', label)}
               />
             </div>
+          </section>
+
+          <section
+            aria-label="Motivos de não fechamento"
+            className="grid grid-cols-1 gap-4 lg:grid-cols-3"
+          >
+            <div className="lg:col-span-2">
+              <RankingCard
+                title="Motivos de não fechamento"
+                subtitle="Cotações feitas que não fecharam (declinadas ou canceladas depois do envio ao cliente), pelo motivo registrado"
+                icon={ThumbsDown}
+                ranking={lossReasons}
+                total={lost.length}
+                missingLabel="sem motivo registrado"
+                emptyLabel={
+                  filters.agents.length > 0
+                    ? 'Não se aplica com filtro de agente: cotação que não fechou não tem agente vencedor.'
+                    : 'Nenhuma cotação feita deixou de fechar no período.'
+                }
+                countNoun={['cotação', 'cotações']}
+              />
+            </div>
+            <aside className="self-start rounded-xl border border-dashed bg-card p-5 text-sm text-muted-foreground">
+              <p className="font-medium text-foreground">
+                {lost.length}{' '}
+                {lost.length === 1
+                  ? 'cotação feita não fechou'
+                  : 'cotações feitas não fecharam'}{' '}
+                no período
+              </p>
+              <p className="mt-2">
+                Conta pela data do desfecho (declínio ou cancelamento). O motivo
+                é o que o cliente ou o analista selecionou no sistema; os
+                motivos desta demonstração são fictícios.
+              </p>
+            </aside>
           </section>
 
           <ClosedList rows={closed} slaHours={slaHours} />

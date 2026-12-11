@@ -1,8 +1,12 @@
 'use client';
 
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { CheckCircle2, Clock, Info, Target, TrendingUp } from 'lucide-react';
-import type { AssertivenessResult, SlaResult } from '@/types/quotation-panel';
+import type {
+  AssertivenessResult,
+  AssertivenessScope,
+  SlaResult,
+} from '@/types/quotation-panel';
 import {
   Tooltip,
   TooltipContent,
@@ -10,9 +14,56 @@ import {
   TooltipTrigger,
 } from '@/components/ui';
 import { cn } from '@/lib/utils';
-import { formatHours, formatRate } from '../lib/panel-metrics';
+import {
+  assertivenessView,
+  formatHours,
+  formatRate,
+} from '../lib/panel-metrics';
 
-const SLA_OPTIONS = [2, 4, 6, 8, 12, 24];
+/** Metas de SLA oferecidas, em horas corridas. */
+const SLA_OPTIONS = [12, 24, 36, 48, 72];
+
+const SCOPES: { value: AssertivenessScope; label: string }[] = [
+  { value: 'homologados', label: 'Só homologados' },
+  { value: 'todos', label: 'Todos' },
+];
+
+function ScopeToggle({
+  value,
+  onChange,
+}: {
+  value: AssertivenessScope;
+  onChange: (v: AssertivenessScope) => void;
+}) {
+  return (
+    <div
+      role="radiogroup"
+      aria-label="Fechamentos considerados"
+      className="inline-flex self-start rounded-md border bg-muted/40 p-0.5 text-xs"
+    >
+      {SCOPES.map((s) => {
+        const active = s.value === value;
+        return (
+          <button
+            key={s.value}
+            type="button"
+            role="radio"
+            aria-checked={active}
+            onClick={() => onChange(s.value)}
+            className={cn(
+              'rounded px-2 py-1 font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+              active
+                ? 'bg-card text-brand-indigo shadow-sm'
+                : 'text-muted-foreground hover:text-foreground',
+            )}
+          >
+            {s.label}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
 
 function Kpi({
   label,
@@ -20,12 +71,15 @@ function Kpi({
   value,
   children,
   info,
+  control,
 }: {
   label: string;
   icon: React.ElementType;
   value: string;
   children?: ReactNode;
   info?: ReactNode;
+  /** Controle logo abaixo do título (o seletor da assertividade). */
+  control?: ReactNode;
 }) {
   return (
     <div className="flex min-w-0 flex-col gap-3 rounded-xl border bg-card p-5 shadow-sm">
@@ -36,6 +90,7 @@ function Kpi({
         </span>
         {info}
       </div>
+      {control}
       <p className="text-3xl font-semibold tabular-nums tracking-tight text-brand-indigo md:text-4xl">
         {value}
       </p>
@@ -94,6 +149,8 @@ export function KpiCards({
   goalApplies,
   assertivenessApplies,
 }: Props) {
+  const [scope, setScope] = useState<AssertivenessScope>('homologados');
+  const view = assertivenessView(assertiveness, scope);
   const progress = attainment === null ? 0 : Math.min(attainment, 1);
   const hit = attainment !== null && attainment >= 1;
 
@@ -160,24 +217,39 @@ export function KpiCards({
         <Kpi
           label="Assertividade"
           icon={TrendingUp}
-          value={assertivenessApplies ? formatRate(assertiveness.rate) : '—'}
+          value={assertivenessApplies ? formatRate(view.rate) : '—'}
+          control={
+            assertivenessApplies ? (
+              <ScopeToggle value={scope} onChange={setScope} />
+            ) : null
+          }
           info={
             <InfoTip label="Fórmula da assertividade">
               <strong>
-                Assertividade = cotações fechadas ÷ cotações com RFQ enviada.
+                Assertividade = cotações fechadas no período ÷ cotações feitas
+                (enviadas ao cliente) no período.
               </strong>{' '}
-              Conta as cotações cuja RFQ saiu no período e, delas, quantas já
-              estão fechadas. Cotação ainda em andamento pesa contra até fechar.
+              &ldquo;Só homologados&rdquo; conta só os fechamentos com agente
+              homologado, os que a Freitas rentabiliza; &ldquo;Todos&rdquo;
+              inclui os não homologados. Cada lado conta pela própria data.
             </InfoTip>
           }
         >
           <p>
             {!assertivenessApplies
               ? 'Não se aplica com filtro de agente: o agente vencedor só existe nas cotações fechadas.'
-              : assertiveness.withRfq === 0
-                ? 'Nenhuma RFQ enviada no período'
-                : `${assertiveness.closed} fechadas de ${assertiveness.withRfq} com RFQ enviada`}
+              : assertiveness.made === 0
+                ? 'Nenhuma cotação enviada ao cliente no período'
+                : `${view.closed} ${scope === 'homologados' ? 'fechadas com agente homologado' : 'fechadas'} de ${assertiveness.made} feitas`}
           </p>
+          {assertivenessApplies &&
+          scope === 'homologados' &&
+          assertiveness.closedAll > assertiveness.closedHomologated ? (
+            <p className="text-xs">
+              Com não homologados: {formatRate(assertiveness.rateAll)} (
+              {assertiveness.closedAll} fechadas)
+            </p>
+          ) : null}
         </Kpi>
 
         <Kpi
@@ -186,20 +258,28 @@ export function KpiCards({
           value={formatHours(sla.avgHours)}
           info={
             <InfoTip label="Como o SLA é medido">
-              Tempo entre o pedido do cliente e o envio das RFQs aos agentes, em
-              horas úteis (seg. a sex., 8h às 18h de Brasília, sem feriados).
-              Conta os pedidos feitos no período; pedido ainda sem RFQ fica fora
-              da média.
+              Tempo entre o envio da RFQ aos agentes e o envio da cotação ao
+              cliente. O número grande é em horas corridas, a régua da meta;
+              horas úteis contam seg. a sex., 8h às 18h de Brasília, sem
+              feriados. Conta as RFQs enviadas no período; cotação ainda não
+              enviada ao cliente fica fora da média.
             </InfoTip>
           }
         >
+          <p>
+            corridas ·{' '}
+            <span className="font-medium text-foreground">
+              {formatHours(sla.avgBusinessHours)}
+            </span>{' '}
+            úteis
+          </p>
           <p>
             <span className="font-medium text-foreground">
               {formatRate(sla.withinRate)}
             </span>{' '}
             dentro da meta de{' '}
             <label className="inline-flex items-center">
-              <span className="sr-only">Meta de SLA em horas úteis</span>
+              <span className="sr-only">Meta de SLA em horas corridas</span>
               <select
                 value={slaHours}
                 onChange={(e) => onSlaHoursChange(Number(e.target.value))}
@@ -212,14 +292,16 @@ export function KpiCards({
                 ))}
               </select>
             </label>{' '}
-            úteis
+            corridas
           </p>
-          <p className="text-xs">
-            {sla.pending > 0
-              ? `${sla.pending} ${sla.pending === 1 ? 'pedido' : 'pedidos'} ainda sem RFQ · `
-              : ''}
-            <span className="italic">Definição a confirmar com o Orsi</span>
-          </p>
+          {sla.pending > 0 ? (
+            <p className="text-xs">
+              {sla.pending}{' '}
+              {sla.pending === 1
+                ? 'cotação ainda não enviada ao cliente'
+                : 'cotações ainda não enviadas ao cliente'}
+            </p>
+          ) : null}
         </Kpi>
       </section>
     </TooltipProvider>
