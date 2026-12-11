@@ -29,9 +29,23 @@
 // fictícios; a Agro Modelo nunca usa o portal, de propósito, para o filtro
 // "Portal do cliente" ter um cliente que some.
 //
+// Derivados do mesmo jeito (hash, sem sorteio) para as definições do Orsi de
+// 11/12/2026, nas duas fontes:
+//   - envio da cotação ao cliente: RFQ + horas CORRIDAS pelo hash da
+//     referência (~70% dentro de 24h, o resto até 4 dias), sempre antes do
+//     fechamento/desfecho e nunca hoje nem no futuro;
+//   - agente homologado: pela lista `HOMOLOGATED_AGENTS` (os agentes do portal
+//     são todos homologados; seis da carteira gerada, não);
+//   - motivo de não fechamento: um dos `PANEL_LOSS_REASONS`, pelo hash (uma
+//     parte fica sem motivo registrado, de propósito). Nas cotações offline,
+//     o `decline_reason` que o cliente escolheu no portal, traduzido.
+//
 // PURO e sem o alias `@/`: roda sob `npm run test:unit`.
 
-import type { PortalQuotation } from '../../../../types/portal.ts';
+import type {
+  PortalDeclineReason,
+  PortalQuotation,
+} from '../../../../types/portal.ts';
 import type { QuotationState } from '../../../../types/quotation.ts';
 import type {
   MonthlyGoals,
@@ -44,6 +58,8 @@ import {
   OFFLINE_CLIENT,
 } from '../../../../lib/offline/fixtures.ts';
 import { addBusinessHours, addMonths, brtDay } from './panel-metrics.ts';
+
+const HOUR_MS = 3_600_000;
 
 /** Meses para trás que a carteira gerada cobre (além do corrente). */
 export const PANEL_HISTORY_MONTHS = 14;
@@ -133,14 +149,140 @@ function generatedSource(client: string, reference: string): PanelSource {
     : 'FREITAS';
 }
 
+// ---------------------------------------------------------------------------
+// Homologação, envio ao cliente e motivos de não fechamento
+// ---------------------------------------------------------------------------
+
+/** Agentes NÃO homologados pela Freitas (fictícios). Todo o resto é homologado. */
+export const NON_HOMOLOGATED_AGENTS = new Set([
+  'Eta Forwarding',
+  'Theta Freight',
+  'Iota Cargo',
+  'Kappa Logistics',
+  'Lambda Freight',
+  'Sigma Cargo',
+]);
+
+export function isHomologated(agent: string): boolean {
+  return !NON_HOMOLOGATED_AGENTS.has(agent);
+}
+
+/** Motivos de não fechamento (fictícios, no padrão dos selecionáveis no sistema). */
+export const PANEL_LOSS_REASONS = [
+  'Preço acima da concorrência',
+  'Prazo de trânsito longo',
+  'Cliente fechou com outro prestador',
+  'Importação adiada ou cancelada',
+  'Validade da cotação expirou',
+  'Sem retorno do cliente',
+] as const;
+
+const LOSS_WEIGHTS = [30, 17, 15, 12, 8, 10];
+/** Em %: desfechos sem motivo registrado (saem do ranking, contados à parte). */
+const LOSS_UNREGISTERED = 8;
+
+/** O motivo que o cliente escolhe no portal, no vocabulário do painel. */
+const DECLINE_TO_LOSS: Partial<Record<PortalDeclineReason, string>> = {
+  PRECO: 'Preço acima da concorrência',
+  TRANSIT_TIME: 'Prazo de trânsito longo',
+  ALTERNATIVA_OUTRO_PRESTADOR: 'Cliente fechou com outro prestador',
+  NAO_VAI_IMPORTAR: 'Importação adiada ou cancelada',
+  VALIDADE_EXPIRADA: 'Validade da cotação expirou',
+  SEM_RESPOSTA: 'Sem retorno do cliente',
+};
+
+function lossReasonFor(reference: string): string | null {
+  const u = hash(reference + ':motivo') % 100;
+  if (u < LOSS_UNREGISTERED) return null;
+  const total = LOSS_WEIGHTS.reduce((a, b) => a + b, 0);
+  let r = ((hash(reference + ':motivo-qual') % 1000) / 1000) * total;
+  for (let i = 0; i < LOSS_WEIGHTS.length; i += 1) {
+    r -= LOSS_WEIGHTS[i];
+    if (r < 0) return PANEL_LOSS_REASONS[i];
+  }
+  return PANEL_LOSS_REASONS[PANEL_LOSS_REASONS.length - 1];
+}
+
+/** Horas corridas da RFQ ao envio ao cliente, pela referência. */
+export function clientLagHours(reference: string): number {
+  const u = (hash(reference + ':envio') % 1000) / 1000;
+  const h =
+    u < 0.7
+      ? 3 + (u / 0.7) * 20 // 3h a 23h
+      : u < 0.9
+        ? 25 + ((u - 0.7) / 0.2) * 23 // 25h a 48h
+        : 49 + ((u - 0.9) / 0.1) * 47; // 49h a 96h
+  return Math.round(h * 4) / 4;
+}
+
+function addHoursIso(iso: string, h: number): string {
+  return new Date(new Date(iso).getTime() + h * HOUR_MS).toISOString();
+}
+
+/** Ontem às 17h de Brasília: teto para o que "já aconteceu" antes de hoje. */
+function yesterdayLate(today: string): string {
+  const d = new Date(new Date(today + 'T12:00:00Z').getTime() - 86_400_000)
+    .toISOString()
+    .slice(0, 10);
+  return new Date(`${d}T17:00:00-03:00`).toISOString();
+}
+
+/**
+ * Envio ao cliente: RFQ + atraso do hash, terminando no máximo 1h antes de
+ * `before` (fechamento ou desfecho) e nunca hoje. `null` se não cabe.
+ */
+function sentToClient(
+  reference: string,
+  rfqSentAt: string,
+  today: string,
+  before: string | null,
+): string | null {
+  let sent = addHoursIso(rfqSentAt, clientLagHours(reference));
+  if (before) {
+    const cap = addHoursIso(before, -1);
+    if (new Date(sent) > new Date(cap)) sent = cap;
+  }
+  if (brtDay(sent) >= today) {
+    const cap = yesterdayLate(today);
+    sent = new Date(cap) > new Date(rfqSentAt) ? cap : rfqSentAt;
+    if (brtDay(sent) >= today) return null;
+  }
+  return new Date(sent) >= new Date(rfqSentAt) ? sent : rfqSentAt;
+}
+
+/** Desfecho sem fechamento: 1 a 10 dias depois do envio, nunca hoje. */
+function lostAfter(reference: string, sent: string, today: string): string {
+  const days = 1 + (hash(reference + ':desfecho') % 10);
+  const lost = addHoursIso(sent, days * 24);
+  if (brtDay(lost) < today) return lost;
+  const cap = yesterdayLate(today);
+  return new Date(cap) > new Date(sent) ? cap : sent;
+}
+
+const SENT_STATES: QuotationState[] = [
+  'ENVIADA_CLIENTE',
+  'APROVADA_PELO_CLIENTE',
+  'FECHADA',
+  'DECLINADA',
+];
+
 export function fromPortalQuotation(
   q: PortalQuotation,
   client: string,
+  today: string,
 ): PanelQuotation {
   const rfqSentAt = NO_RFQ_STATES.includes(q.state)
     ? null
     : addBusinessHours(q.created_at, 1 + (hash(q.reference) % 5));
   const winner = q.state === 'FECHADA' ? q.best_proposal : undefined;
+  const closedAt = q.state === 'FECHADA' ? q.closed_at : null;
+  const declinedAt = q.state === 'DECLINADA' ? q.declined_at : null;
+  const sentAt =
+    rfqSentAt && SENT_STATES.includes(q.state)
+      ? sentToClient(q.reference, rfqSentAt, today, closedAt ?? declinedAt)
+      : null;
+  const winnerName = winner?.agent?.name ?? null;
+  const lost = q.state === 'DECLINADA' && sentAt !== null;
   return {
     id: q.id,
     reference: q.reference,
@@ -152,9 +294,17 @@ export function fromPortalQuotation(
     state: q.state,
     requestedAt: q.created_at,
     rfqSentAt,
-    closedAt: q.state === 'FECHADA' ? q.closed_at : null,
-    winnerAgent: winner?.agent?.name ?? null,
+    sentToClientAt: sentAt,
+    closedAt,
+    winnerAgent: winnerName,
+    winnerHomologated: winnerName ? isHomologated(winnerName) : null,
     valueBrl: winner?.total_brl ?? null,
+    lostAt: lost
+      ? (declinedAt ?? lostAfter(q.reference, sentAt!, today))
+      : null,
+    lossReason: lost
+      ? (DECLINE_TO_LOSS[q.decline_reason as PortalDeclineReason] ?? null)
+      : null,
     analyst: analystFor(client),
     source: 'PORTAL',
   };
@@ -414,6 +564,8 @@ export function buildGeneratedQuotations(today: string): PanelQuotation[] {
 
       let state: QuotationState;
       let closedAt: string | null = null;
+      // A cotação chegou a ser enviada ao cliente? (os três primeiros ramos)
+      const reachedClient = rfqSentAt !== null && outcomeDraw < 0.82;
       if (!rfqSentAt) {
         state = ageDays > 30 ? 'CANCELADO' : 'AGUARDANDO_DADOS';
       } else if (outcomeDraw < 0.5) {
@@ -433,6 +585,15 @@ export function buildGeneratedQuotations(today: string): PanelQuotation[] {
       }
 
       const closed = state === 'FECHADA';
+      let sentToClientAt: string | null = null;
+      let lostAt: string | null = null;
+      if (reachedClient) {
+        sentToClientAt = sentToClient(reference, rfqSentAt!, today, closedAt);
+        if (sentToClientAt === null && state === 'ENVIADA_CLIENTE')
+          state = 'COTANDO'; // ainda montando a cotação
+        if (sentToClientAt && (state === 'DECLINADA' || state === 'CANCELADO'))
+          lostAt = lostAfter(reference, sentToClientAt, today);
+      }
       rows.push({
         id: `painel-${reference.toLowerCase()}`,
         reference,
@@ -444,8 +605,12 @@ export function buildGeneratedQuotations(today: string): PanelQuotation[] {
         state,
         requestedAt,
         rfqSentAt,
+        sentToClientAt,
         closedAt,
         winnerAgent: closed ? agent : null,
+        winnerHomologated: closed ? isHomologated(agent) : null,
+        lostAt,
+        lossReason: lostAt ? lossReasonFor(reference) : null,
         valueBrl: closed ? value : null,
         analyst: analystFor(client),
         source: generatedSource(client, reference),
@@ -461,7 +626,7 @@ export function buildGeneratedQuotations(today: string): PanelQuotation[] {
 
 export function buildPanelQuotations(today: string): PanelQuotation[] {
   const offline = buildOfflineFixtures(today).quotations.map((q) =>
-    fromPortalQuotation(q, OFFLINE_CLIENT.name),
+    fromPortalQuotation(q, OFFLINE_CLIENT.name, today),
   );
   return [...offline, ...buildGeneratedQuotations(today)];
 }

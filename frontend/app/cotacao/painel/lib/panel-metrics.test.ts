@@ -18,7 +18,12 @@ import {
   toggleFilterValue,
   addBusinessHours,
   assertiveness,
+  assertivenessView,
   brtDay,
+  DEFAULT_SLA_HOURS,
+  hoursBetween,
+  lossReasonKey,
+  lostInPeriod,
   businessHoursBetween,
   closedInPeriod,
   countryKey,
@@ -52,8 +57,12 @@ function q(over: Partial<PanelQuotation>): PanelQuotation {
     state: 'FECHADA',
     requestedAt: '2026-11-02T12:00:00.000Z',
     rfqSentAt: '2026-11-02T14:00:00.000Z',
+    sentToClientAt: '2026-11-03T10:00:00.000Z',
     closedAt: '2026-11-10T15:00:00.000Z',
     winnerAgent: 'Alpha Cargo',
+    winnerHomologated: true,
+    lostAt: null,
+    lossReason: null,
     valueBrl: 10000,
     analyst: 'Ana Exemplo',
     source: 'FREITAS',
@@ -264,35 +273,118 @@ test('ranking de modal separa FCL e LCL; ranking de país usa a procedência', (
 
 // --- Assertividade -------------------------------------------------------------
 
-test('assertividade: fechadas ÷ com RFQ enviada no período (coorte da RFQ)', () => {
+const NOV = { from: '2026-11-01', to: '2026-11-30' };
+
+test('assertividade: fechadas no período ÷ feitas (enviadas ao cliente) no período', () => {
   const rows = [
-    q({ rfqSentAt: '2026-11-03T12:00:00.000Z', state: 'FECHADA' }),
-    q({ rfqSentAt: '2026-11-04T12:00:00.000Z', state: 'FECHADA' }),
+    // feita e fechada no período, homologado
+    q({ sentToClientAt: '2026-11-03T12:00:00.000Z' }),
+    // feita e fechada no período, NÃO homologado
     q({
-      rfqSentAt: '2026-11-05T12:00:00.000Z',
-      state: 'DECLINADA',
-      closedAt: null,
+      sentToClientAt: '2026-11-04T12:00:00.000Z',
+      winnerAgent: 'Theta Freight',
+      winnerHomologated: false,
     }),
+    // feita no período, ainda com o cliente
     q({
-      rfqSentAt: '2026-11-06T12:00:00.000Z',
+      sentToClientAt: '2026-11-05T12:00:00.000Z',
       state: 'ENVIADA_CLIENTE',
       closedAt: null,
+      winnerAgent: null,
+      winnerHomologated: null,
     }),
-    q({ rfqSentAt: null, state: 'AGUARDANDO_DADOS', closedAt: null }),
-    q({ rfqSentAt: '2026-10-28T12:00:00.000Z', state: 'FECHADA' }), // RFQ fora do período
+    // feita no período e perdida
+    q({
+      sentToClientAt: '2026-11-06T12:00:00.000Z',
+      state: 'DECLINADA',
+      closedAt: null,
+      winnerAgent: null,
+      winnerHomologated: null,
+      lostAt: '2026-11-09T12:00:00.000Z',
+      lossReason: 'Preço acima da concorrência',
+    }),
+    // feita em outubro, fechada em novembro: conta só no numerador
+    q({
+      sentToClientAt: '2026-10-28T12:00:00.000Z',
+      closedAt: '2026-11-02T15:00:00.000Z',
+    }),
+    // feita em novembro, fechada em dezembro: conta só no denominador
+    q({
+      sentToClientAt: '2026-11-27T12:00:00.000Z',
+      closedAt: '2026-12-02T15:00:00.000Z',
+    }),
+    // nunca enviada ao cliente: não entra em lugar nenhum
+    q({
+      rfqSentAt: null,
+      sentToClientAt: null,
+      state: 'AGUARDANDO_DADOS',
+      closedAt: null,
+      winnerAgent: null,
+      winnerHomologated: null,
+    }),
   ];
-  const r = assertiveness(rows, { from: '2026-11-01', to: '2026-11-30' });
-  assert.deepEqual(r, { withRfq: 4, closed: 2, rate: 0.5 });
-  assert.equal(formatRate(r.rate), '50%');
+  const r = assertiveness(rows, NOV);
+  assert.deepEqual(r, {
+    made: 5,
+    closedAll: 3,
+    closedHomologated: 2,
+    rateAll: 0.6,
+    rateHomologated: 0.4,
+  });
+  assert.deepEqual(assertivenessView(r, 'todos'), { closed: 3, rate: 0.6 });
+  assert.deepEqual(assertivenessView(r, 'homologados'), {
+    closed: 2,
+    rate: 0.4,
+  });
+  assert.equal(formatRate(r.rateHomologated), '40%');
 });
 
-test('assertividade sem RFQ no período: null e "—", nunca 0%', () => {
-  const r = assertiveness([q({ rfqSentAt: null })], {
-    from: '2026-11-01',
-    to: '2026-11-30',
-  });
-  assert.deepEqual(r, { withRfq: 0, closed: 0, rate: null });
-  assert.equal(formatRate(r.rate), '—');
+test('assertividade: as duas visões têm o mesmo denominador; homologados nunca passa de todos', () => {
+  const rows = [
+    q({ winnerHomologated: false }),
+    q({ winnerHomologated: true }),
+  ];
+  const r = assertiveness(rows, NOV);
+  assert.equal(r.made, 2);
+  assert.ok(r.rateHomologated! <= r.rateAll!);
+});
+
+test('assertividade sem cotação feita no período: null e "—", nunca 0%', () => {
+  const r = assertiveness([q({ sentToClientAt: null })], NOV);
+  assert.equal(r.made, 0);
+  assert.equal(r.rateAll, null);
+  assert.equal(r.rateHomologated, null);
+  assert.equal(formatRate(r.rateAll), '—');
+});
+
+// --- Motivos de não fechamento -------------------------------------------------
+
+test('motivos: só desfechos sem fechamento no período, ranking sem balde de ausentes', () => {
+  const lost = (day: string, reason: string | null) =>
+    q({
+      state: 'DECLINADA',
+      closedAt: null,
+      winnerAgent: null,
+      winnerHomologated: null,
+      lostAt: `${day}T15:00:00.000Z`,
+      lossReason: reason,
+    });
+  const rows = [
+    lost('2026-11-03', 'Preço acima da concorrência'),
+    lost('2026-11-04', 'Preço acima da concorrência'),
+    lost('2026-11-05', 'Prazo de trânsito longo'),
+    lost('2026-11-06', null),
+    lost('2026-10-20', 'Prazo de trânsito longo'), // fora do período
+    q({}), // fechada
+  ];
+  const inNov = lostInPeriod(rows, NOV);
+  assert.equal(inNov.length, 4);
+  const r = rankBy(inNov, lossReasonKey);
+  assert.deepEqual(r.items, [
+    { label: 'Preço acima da concorrência', count: 2 },
+    { label: 'Prazo de trânsito longo', count: 1 },
+  ]);
+  assert.equal(r.missing, 1);
 });
 
 // --- SLA -----------------------------------------------------------------------
@@ -346,64 +438,84 @@ test('addBusinessHours é o inverso de businessHoursBetween', () => {
   assert.equal(businessHoursBetween(start, end), 3);
 });
 
-test('SLA: média em horas úteis, % dentro da meta e pedidos sem RFQ à parte', () => {
-  const day = '2026-11-02';
+test('meta padrão de SLA: 24h corridas', () => {
+  assert.equal(DEFAULT_SLA_HOURS, 24);
+});
+
+test('horas corridas: diferença simples, sem expediente; fim antes do início é 0', () => {
+  assert.equal(
+    hoursBetween('2026-11-06T17:00:00-03:00', '2026-11-09T09:00:00-03:00'),
+    64,
+  );
+  assert.equal(
+    hoursBetween('2026-11-02T12:00:00-03:00', '2026-11-02T10:00:00-03:00'),
+    0,
+  );
+});
+
+test('SLA: da RFQ ao envio ao cliente, média corrida e útil, % na meta corrida', () => {
   const rows = [
+    // seg 09h -> seg 19h: 10h corridas, 9h úteis
     q({
-      requestedAt: `${day}T09:00:00-03:00`,
-      rfqSentAt: `${day}T11:00:00-03:00`,
-    }), // 2h
-    q({
-      requestedAt: `${day}T09:00:00-03:00`,
-      rfqSentAt: `${day}T13:00:00-03:00`,
-    }), // 4h (no limite)
-    q({
-      requestedAt: `${day}T09:00:00-03:00`,
-      rfqSentAt: `${day}T15:00:00-03:00`,
-    }), // 6h
-    q({
-      requestedAt: `${day}T09:00:00-03:00`,
-      rfqSentAt: null,
-      state: 'AGUARDANDO_DADOS',
-    }),
-    q({
-      requestedAt: `${day}T09:00:00-03:00`,
-      rfqSentAt: null,
-      state: 'CANCELADO',
-    }),
-    q({
-      requestedAt: '2026-10-30T09:00:00-03:00',
       rfqSentAt: '2026-11-02T09:00:00-03:00',
-    }), // fora
+      sentToClientAt: '2026-11-02T19:00:00-03:00',
+    }),
+    // seg 09h -> ter 09h: 24h corridas (no limite), 10h úteis
+    q({
+      rfqSentAt: '2026-11-02T09:00:00-03:00',
+      sentToClientAt: '2026-11-03T09:00:00-03:00',
+    }),
+    // sex 17h -> seg 09h: 64h corridas, 2h úteis (fora da meta corrida)
+    q({
+      rfqSentAt: '2026-11-06T17:00:00-03:00',
+      sentToClientAt: '2026-11-09T09:00:00-03:00',
+    }),
+    // RFQ enviada, cotação ainda não: pendente
+    q({
+      rfqSentAt: '2026-11-10T09:00:00-03:00',
+      sentToClientAt: null,
+      state: 'COTANDO',
+      closedAt: null,
+    }),
+    // parou antes de ir ao cliente: nem média nem pendente
+    q({
+      rfqSentAt: '2026-11-10T09:00:00-03:00',
+      sentToClientAt: null,
+      state: 'CANCELADO',
+      closedAt: null,
+    }),
+    // RFQ fora do período
+    q({
+      rfqSentAt: '2026-10-30T09:00:00-03:00',
+      sentToClientAt: '2026-11-02T09:00:00-03:00',
+    }),
+    // sem RFQ
+    q({ rfqSentAt: null, sentToClientAt: null, state: 'AGUARDANDO_DADOS' }),
   ];
-  const r = slaSummary(rows, { from: '2026-11-01', to: '2026-11-30' }, 4);
+  const r = slaSummary(rows, NOV, 24);
   assert.equal(r.measured, 3);
   assert.equal(r.within, 2);
   assert.equal(r.pending, 1);
-  assert.equal(r.avgHours, 4);
+  assert.equal(r.avgHours, (10 + 24 + 64) / 3);
+  assert.equal(r.avgBusinessHours, (9 + 10 + 2) / 3);
   assert.equal(formatRate(r.withinRate), '67%');
-  assert.equal(formatHours(r.avgHours), '4h');
+  assert.equal(formatHours(r.avgBusinessHours), '7h');
 });
 
 test('SLA sem medição: null e "—"; meta configurável muda o % dentro', () => {
-  const empty = slaSummary([], { from: '2026-11-01', to: '2026-11-30' }, 4);
+  const empty = slaSummary([], NOV, 24);
   assert.equal(empty.avgHours, null);
+  assert.equal(empty.avgBusinessHours, null);
   assert.equal(formatHours(empty.avgHours), '—');
   assert.equal(formatRate(empty.withinRate), '—');
   const rows = [
     q({
-      requestedAt: '2026-11-02T09:00:00-03:00',
-      rfqSentAt: '2026-11-02T15:00:00-03:00',
+      rfqSentAt: '2026-11-02T09:00:00-03:00',
+      sentToClientAt: '2026-11-03T15:00:00-03:00', // 30h
     }),
   ];
-  assert.equal(
-    slaSummary(rows, { from: '2026-11-01', to: '2026-11-30' }, 4).within,
-    0,
-  );
-  assert.equal(
-    slaSummary(rows, { from: '2026-11-01', to: '2026-11-30' }, 8).within,
-    1,
-  );
+  assert.equal(slaSummary(rows, NOV, 24).within, 0);
+  assert.equal(slaSummary(rows, NOV, 36).within, 1);
 });
 
 test('formatHours: minutos, horas cheias e horas com minutos', () => {
@@ -668,4 +780,44 @@ test('filtro que zera os dados: tela vazia; período sem movimento também', () 
     }),
   ];
   assert.ok(!isPanelEmpty(pedido, period));
+});
+
+test('lista: ordena pela data de envio ao cliente, ausentes no fim', () => {
+  const rows = [
+    q({ reference: 'A', sentToClientAt: '2026-11-05T12:00:00.000Z' }),
+    q({ reference: 'B', sentToClientAt: null }),
+    q({ reference: 'C', sentToClientAt: '2026-11-07T12:00:00.000Z' }),
+  ];
+  assert.deepEqual(
+    sortClosed(rows, 'sentToClientAt', 'desc').map((r) => r.reference),
+    ['C', 'A', 'B'],
+  );
+});
+
+test('período com só um envio ao cliente ou só um desfecho não é vazio', () => {
+  const period = resolvePeriod('mes', '2026-11-30');
+  const base = {
+    requestedAt: '2026-10-01T12:00:00.000Z',
+    rfqSentAt: '2026-10-01T15:00:00.000Z',
+    closedAt: null,
+    state: 'DECLINADA' as const,
+  };
+  assert.ok(
+    !isPanelEmpty(
+      [q({ ...base, sentToClientAt: '2026-11-03T12:00:00.000Z' })],
+      period,
+    ),
+  );
+  assert.ok(
+    !isPanelEmpty(
+      [
+        q({
+          ...base,
+          sentToClientAt: '2026-10-02T12:00:00.000Z',
+          lostAt: '2026-11-03T12:00:00.000Z',
+        }),
+      ],
+      period,
+    ),
+  );
 });

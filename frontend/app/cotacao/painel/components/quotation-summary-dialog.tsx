@@ -16,6 +16,7 @@ import {
   businessHoursBetween,
   formatDateTime,
   formatHours,
+  hoursBetween,
   routeLabel,
 } from '../lib/panel-metrics';
 
@@ -85,6 +86,15 @@ export function QuotationSummaryDialog({
   const rfqHours = q?.rfqSentAt
     ? businessHoursBetween(q.requestedAt, q.rfqSentAt)
     : null;
+  // SLA de envio: RFQ -> cotação ao cliente, meta em horas corridas.
+  const slaRun =
+    q?.rfqSentAt && q.sentToClientAt
+      ? hoursBetween(q.rfqSentAt, q.sentToClientAt)
+      : null;
+  const slaBusiness =
+    q?.rfqSentAt && q.sentToClientAt
+      ? businessHoursBetween(q.rfqSentAt, q.sentToClientAt)
+      : null;
 
   return (
     <Dialog open={q !== null} onOpenChange={onOpenChange}>
@@ -116,7 +126,15 @@ export function QuotationSummaryDialog({
               <Row label="Modal">
                 {q.modal ? PANEL_MODAL_LABELS[q.modal] : '—'}
               </Row>
-              <Row label="Agente vencedor">{q.winnerAgent ?? '—'}</Row>
+              <Row label="Agente vencedor">
+                {q.winnerAgent ?? '—'}
+                {q.winnerHomologated === null
+                  ? null
+                  : q.winnerHomologated
+                    ? ' · homologado'
+                    : ' · não homologado'}
+              </Row>
+
               <Row label="Analista">{q.analyst ?? '—'}</Row>
               <Row label="Origem do pedido">
                 {PANEL_SOURCE_LABELS[q.source]}
@@ -138,9 +156,18 @@ export function QuotationSummaryDialog({
                   note={
                     rfqHours === null
                       ? 'RFQ ainda não enviada'
-                      : `${formatHours(rfqHours)} úteis após o pedido · ${
-                          rfqHours <= slaHours ? 'dentro' : 'fora'
-                        } da meta de ${slaHours}h`
+                      : `${formatHours(rfqHours)} úteis após o pedido`
+                  }
+                />
+                <Step
+                  label="Cotação enviada ao cliente"
+                  when={formatDateTime(q.sentToClientAt)}
+                  note={
+                    slaRun === null || slaBusiness === null
+                      ? 'Cotação ainda não enviada ao cliente'
+                      : `${formatHours(slaRun)} corridas (${formatHours(slaBusiness)} úteis) após a RFQ · ${
+                          slaRun <= slaHours ? 'dentro' : 'fora'
+                        } da meta de ${slaHours}h corridas`
                   }
                 />
                 <Step

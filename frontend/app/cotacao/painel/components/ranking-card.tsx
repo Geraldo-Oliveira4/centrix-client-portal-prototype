@@ -19,6 +19,10 @@ interface Props {
   isActive?: (label: string) => boolean;
   /** "agente", "modal", "país": completa o rótulo acessível do botão. */
   dimensionLabel?: string;
+  /** Texto quando não há nenhuma linha. */
+  emptyLabel?: string;
+  /** Singular e plural do que cada linha conta ("fechada", "fechadas"). */
+  countNoun?: [string, string];
 }
 
 export function RankingCard({
@@ -31,6 +35,8 @@ export function RankingCard({
   onSelect,
   isActive,
   dimensionLabel = 'item',
+  emptyLabel = 'Nenhuma cotação fechada no período.',
+  countNoun = ['fechada', 'fechadas'],
 }: Props) {
   const max = ranking.items[0]?.count ?? 0;
 
@@ -48,7 +54,7 @@ export function RankingCard({
 
       {ranking.items.length === 0 ? (
         <p className="py-8 text-center text-sm text-muted-foreground">
-          Nenhuma cotação fechada no período.
+          {emptyLabel}
         </p>
       ) : (
         <ol className="space-y-1.5">
@@ -63,11 +69,13 @@ export function RankingCard({
                   disabled={!onSelect}
                   onClick={() => onSelect?.(item.label)}
                   aria-pressed={active}
-                  aria-label={`${item.label}: ${item.count} ${item.count === 1 ? 'fechada' : 'fechadas'}, ${share}%. ${active ? `Tirar filtro de ${dimensionLabel}` : `Filtrar por este ${dimensionLabel}`}`}
+                  aria-label={`${item.label}: ${item.count} ${item.count === 1 ? countNoun[0] : countNoun[1]}, ${share}%.${onSelect ? (active ? ` Tirar filtro de ${dimensionLabel}` : ` Filtrar por este ${dimensionLabel}`) : ''}`}
                   title={
-                    active
-                      ? 'Clique para tirar o filtro'
-                      : 'Clique para filtrar'
+                    !onSelect
+                      ? undefined
+                      : active
+                        ? 'Clique para tirar o filtro'
+                        : 'Clique para filtrar'
                   }
                   className={cn(
                     '-mx-2 block w-[calc(100%+1rem)] space-y-1 rounded-md px-2 py-1 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-default',

@@ -35,7 +35,8 @@ const COLUMNS: { key: ClosedSortKey; label: string; align?: 'right' }[] = [
   { key: 'modal', label: 'Modal' },
   { key: 'agent', label: 'Agente vencedor' },
   { key: 'value', label: 'Valor', align: 'right' },
-  { key: 'closedAt', label: 'Fechamento', align: 'right' },
+  { key: 'sentToClientAt', label: 'Envio ao cliente', align: 'right' },
+  { key: 'closedAt', label: 'Fechada em', align: 'right' },
 ];
 
 const SORT_OPTIONS: { value: string; label: string }[] = [
@@ -43,6 +44,7 @@ const SORT_OPTIONS: { value: string; label: string }[] = [
   { value: 'closedAt:asc', label: 'Fechamento mais antigo' },
   { value: 'value:desc', label: 'Maior valor' },
   { value: 'value:asc', label: 'Menor valor' },
+  { value: 'sentToClientAt:desc', label: 'Envio ao cliente mais recente' },
   { value: 'client:asc', label: 'Cliente (A–Z)' },
   { value: 'agent:asc', label: 'Agente (A–Z)' },
   { value: 'reference:asc', label: 'Referência' },
@@ -50,6 +52,26 @@ const SORT_OPTIONS: { value: string; label: string }[] = [
 
 function modalLabel(q: PanelQuotation) {
   return q.modal ? PANEL_MODAL_LABELS[q.modal] : '—';
+}
+
+function NotHomologated({
+  q,
+  block,
+}: {
+  q: PanelQuotation;
+  /** Na tabela vai para a linha de baixo, para a coluna não alargar. */
+  block?: boolean;
+}) {
+  return q.winnerHomologated === false ? (
+    <span
+      className={cn(
+        'whitespace-nowrap rounded border border-dashed px-1.5 py-px text-[11px] text-muted-foreground',
+        block ? 'mt-1 block w-fit' : 'ml-1.5',
+      )}
+    >
+      não homologado
+    </span>
+  ) : null;
 }
 
 function value(q: PanelQuotation) {
@@ -80,7 +102,11 @@ export function ClosedList({
     if (key === sortKey) setDir((d) => (d === 'asc' ? 'desc' : 'asc'));
     else {
       setSortKey(key);
-      setDir(key === 'value' || key === 'closedAt' ? 'desc' : 'asc');
+      setDir(
+        key === 'value' || key === 'closedAt' || key === 'sentToClientAt'
+          ? 'desc'
+          : 'asc',
+      );
     }
   };
 
@@ -165,7 +191,7 @@ export function ClosedList({
                             : 'none'
                         }
                         className={cn(
-                          'px-4 py-2.5 font-medium',
+                          'px-3 py-2.5 align-bottom font-medium',
                           c.align === 'right' && 'text-right',
                         )}
                       >
@@ -173,7 +199,8 @@ export function ClosedList({
                           type="button"
                           onClick={() => toggleSort(c.key)}
                           className={cn(
-                            'inline-flex items-center gap-1 whitespace-nowrap rounded hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                            'inline-flex items-end gap-1 rounded hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                            c.align === 'right' ? 'text-right' : 'text-left',
                             active
                               ? 'text-foreground'
                               : 'text-muted-foreground',
@@ -182,7 +209,7 @@ export function ClosedList({
                           {c.label}
                           <Icon
                             className={cn(
-                              'h-3.5 w-3.5',
+                              'mb-0.5 h-3.5 w-3.5 shrink-0',
                               !active && 'opacity-40',
                             )}
                             aria-hidden
@@ -200,7 +227,7 @@ export function ClosedList({
                     onClick={() => setSelected(q)}
                     className="cursor-pointer border-b last:border-0 hover:bg-muted/30"
                   >
-                    <td className="whitespace-nowrap px-4 py-3">
+                    <td className="whitespace-nowrap px-3 py-3">
                       <button
                         type="button"
                         onClick={() => setSelected(q)}
@@ -210,18 +237,22 @@ export function ClosedList({
                         {q.reference}
                       </button>
                     </td>
-                    <td className="px-4 py-3">{q.client}</td>
-                    <td className="min-w-[9rem] px-4 py-3 text-muted-foreground">
+                    <td className="px-3 py-3">{q.client}</td>
+                    <td className="min-w-[8rem] px-3 py-3 text-muted-foreground">
                       {routeLabel(q)}
                     </td>
-                    <td className="whitespace-nowrap px-4 py-3">
-                      {modalLabel(q)}
+                    <td className="px-3 py-3">{modalLabel(q)}</td>
+                    <td className="px-3 py-3">
+                      {q.winnerAgent ?? '—'}
+                      <NotHomologated q={q} block />
                     </td>
-                    <td className="px-4 py-3">{q.winnerAgent ?? '—'}</td>
-                    <td className="whitespace-nowrap px-4 py-3 text-right tabular-nums">
+                    <td className="whitespace-nowrap px-3 py-3 text-right tabular-nums">
                       {value(q)}
                     </td>
-                    <td className="whitespace-nowrap px-4 py-3 text-right tabular-nums">
+                    <td className="whitespace-nowrap px-3 py-3 text-right tabular-nums">
+                      {formatDay(q.sentToClientAt)}
+                    </td>
+                    <td className="whitespace-nowrap px-3 py-3 text-right tabular-nums">
                       {formatDay(q.closedAt)}
                     </td>
                   </tr>
@@ -254,8 +285,19 @@ export function ClosedList({
                       {routeLabel(q)}
                     </p>
                     <p className="text-xs text-muted-foreground">
-                      {modalLabel(q)} · {q.winnerAgent ?? '—'} ·{' '}
-                      {formatDay(q.closedAt)}
+                      {modalLabel(q)} ·{' '}
+                      <span className="whitespace-nowrap">
+                        {q.winnerAgent ?? '—'}
+                      </span>
+                      <NotHomologated q={q} />
+                    </p>
+                    <p className="flex flex-wrap gap-x-3 text-xs text-muted-foreground">
+                      <span className="whitespace-nowrap">
+                        Envio ao cliente {formatDay(q.sentToClientAt)}
+                      </span>
+                      <span className="whitespace-nowrap">
+                        Fechada em {formatDay(q.closedAt)}
+                      </span>
                     </p>
                   </div>
                   <ChevronRight

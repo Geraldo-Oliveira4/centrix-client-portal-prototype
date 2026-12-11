@@ -7,7 +7,9 @@ import { DEFAULT_SLA_HOURS, parseGoals } from './lib/panel-metrics';
 // Metas mensais e meta de SLA do painel. Na demonstração ficam no navegador
 // (localStorage); na versão integrada, a meta é do gestor e mora no servidor.
 const GOALS_KEY = 'centrix:cotacao-painel:metas:v1';
-const SLA_KEY = 'centrix:cotacao-painel:sla-horas:v1';
+// v2: a meta passou de horas úteis (pedido -> RFQ) para horas corridas
+// (RFQ -> cliente). Uma meta salva na régua antiga não vale na nova.
+const SLA_KEY = 'centrix:cotacao-painel:sla-horas:v2';
 
 function readSla(raw: string | null): number {
   const n = Number(raw);

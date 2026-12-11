@@ -3,17 +3,22 @@ import assert from 'node:assert/strict';
 
 import { buildOfflineFixtures } from '../../../../lib/offline/fixtures.ts';
 import {
+  NON_HOMOLOGATED_AGENTS,
   PANEL_ANALYSTS,
+  PANEL_LOSS_REASONS,
   buildPanelQuotations,
   countryFromOrigin,
   DEFAULT_MONTHLY_GOAL,
   defaultGoals,
 } from './panel-fixtures.ts';
 import {
+  assertiveness,
   brtDay,
   businessHoursBetween,
+  hoursBetween,
   monthlyClosed,
   resolvePeriod,
+  slaSummary,
 } from './panel-metrics.ts';
 
 const TODAY = '2026-12-10';
@@ -58,6 +63,89 @@ test('linha do tempo coerente: pedido -> RFQ -> fechamento, nada no futuro', () 
     }
     if (r.state === 'AGUARDANDO_DADOS')
       assert.equal(r.rfqSentAt, null, r.reference);
+    if (r.sentToClientAt) {
+      assert.ok(r.rfqSentAt, r.reference);
+      assert.ok(
+        new Date(r.sentToClientAt) >= new Date(r.rfqSentAt!),
+        r.reference,
+      );
+      assert.ok(brtDay(r.sentToClientAt) < TODAY, r.reference);
+      if (r.closedAt)
+        assert.ok(
+          new Date(r.sentToClientAt) < new Date(r.closedAt),
+          r.reference,
+        );
+    }
+    if (r.lostAt) {
+      assert.ok(r.sentToClientAt, r.reference);
+      assert.ok(['DECLINADA', 'CANCELADO'].includes(r.state), r.reference);
+      assert.ok(new Date(r.lostAt) >= new Date(r.sentToClientAt!), r.reference);
+      assert.ok(brtDay(r.lostAt) < TODAY, r.reference);
+    } else {
+      assert.equal(r.lossReason, null, r.reference);
+    }
+  }
+});
+
+test('toda cotação fechada ou com o cliente foi enviada ao cliente', () => {
+  for (const r of buildPanelQuotations(TODAY)) {
+    if (
+      ['FECHADA', 'ENVIADA_CLIENTE', 'APROVADA_PELO_CLIENTE'].includes(r.state)
+    )
+      assert.ok(r.sentToClientAt, r.reference);
+  }
+});
+
+test('homologação: só fechada tem a marca, e ela segue a lista de agentes', () => {
+  const rows = buildPanelQuotations(TODAY);
+  for (const r of rows) {
+    if (r.winnerAgent === null) assert.equal(r.winnerHomologated, null);
+    else
+      assert.equal(
+        r.winnerHomologated,
+        !NON_HOMOLOGATED_AGENTS.has(r.winnerAgent),
+        r.reference,
+      );
+  }
+  // Os agentes do portal (Cliente Demo) são homologados.
+  assert.ok(
+    rows
+      .filter((r) => r.client === 'Cliente Demo' && r.winnerAgent)
+      .every((r) => r.winnerHomologated),
+  );
+  // As duas visões da assertividade se separam no recorte padrão (3 meses).
+  const a = assertiveness(rows, resolvePeriod('3m', TODAY));
+  assert.ok(a.closedHomologated < a.closedAll);
+  assert.ok(a.closedHomologated / a.closedAll > 0.7);
+});
+
+test('motivos de não fechamento: seis motivos fictícios, parte sem registro', () => {
+  const lost = buildPanelQuotations(TODAY).filter((r) => r.lostAt);
+  const reasons = new Set(lost.map((r) => r.lossReason).filter(Boolean));
+  assert.equal(PANEL_LOSS_REASONS.length, 6);
+  assert.deepEqual([...reasons].sort(), [...PANEL_LOSS_REASONS].sort());
+  const missing = lost.filter((r) => r.lossReason === null).length;
+  assert.ok(
+    missing > 0 && missing < lost.length * 0.15,
+    `sem motivo: ${missing}`,
+  );
+  // A declinada do Cliente Demo leva o motivo escolhido no portal (PRECO).
+  const demo = buildPanelQuotations(TODAY).find(
+    (r) => r.client === 'Cliente Demo' && r.state === 'DECLINADA',
+  );
+  assert.equal(demo?.lossReason, 'Preço acima da concorrência');
+});
+
+test('envio ao cliente: a maior parte dentro de 24h corridas, mas não toda', () => {
+  const rows = buildPanelQuotations(TODAY);
+  const sla = slaSummary(rows, resolvePeriod('ano', TODAY), 24);
+  assert.ok(
+    sla.withinRate! > 0.6 && sla.withinRate! < 0.9,
+    `${sla.withinRate}`,
+  );
+  for (const r of rows.filter((x) => x.sentToClientAt)) {
+    const h = hoursBetween(r.rfqSentAt!, r.sentToClientAt!);
+    assert.ok(h <= 96, `${r.reference}: ${h}h`);
   }
 });
 
