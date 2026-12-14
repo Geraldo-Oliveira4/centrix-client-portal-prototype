@@ -40,6 +40,14 @@
 //     parte fica sem motivo registrado, de propósito). Nas cotações offline,
 //     o `decline_reason` que o cliente escolheu no portal, traduzido.
 //
+// Calibração para a assertividade sobre RFQ enviada (D036, 14/12/2026): na
+// carteira gerada, 80% das cotações com RFQ enviada fecham (`OUTCOME`), os
+// pedidos se espalham por fatias do mês (sem semanas de 3 ou 30 RFQs), o
+// fechamento cai sempre em dia útil e os agentes não homologados pesam menos.
+// Resultado: um mês inteiro fica perto de 70% a 90% e uma semana pode passar um
+// pouco de 100% (fechamentos e RFQs contam cada um pela própria data). Isso
+// mudou os números da carteira gerada; as cotações offline seguem intactas.
+//
 // PURO e sem o alias `@/`: roda sob `npm run test:unit`.
 
 import type {
@@ -64,7 +72,7 @@ const HOUR_MS = 3_600_000;
 /** Meses para trás que a carteira gerada cobre (além do corrente). */
 export const PANEL_HISTORY_MONTHS = 14;
 /** Meta de exemplo por mês, até o gestor digitar a dele. */
-export const DEFAULT_MONTHLY_GOAL = 22;
+export const DEFAULT_MONTHLY_GOAL = 32;
 
 // ---------------------------------------------------------------------------
 // 1. Cotações do modo offline -> linhas do painel
@@ -356,10 +364,10 @@ const AGENTS: [string, number][] = [
   ['Beta Shipping', 6],
   ['Epsilon Cargo', 5],
   ['Zeta Logistics', 4],
-  ['Eta Forwarding', 4],
-  ['Theta Freight', 3],
-  ['Iota Cargo', 2],
-  ['Kappa Logistics', 2],
+  ['Eta Forwarding', 2],
+  ['Theta Freight', 2],
+  ['Iota Cargo', 1],
+  ['Kappa Logistics', 1],
   ['Lambda Freight', 1],
   ['Sigma Cargo', 1],
 ];
@@ -485,6 +493,15 @@ const VALUE_RANGE: Record<PanelModal, [number, number]> = {
   RODOVIARIO: [5000, 16000],
 };
 
+/**
+ * Desfecho das cotações com RFQ enviada, pelo sorteio `outcomeDraw` (limites
+ * acumulados): 80% fecham, 10% declinam, 5% são canceladas depois do envio ao
+ * cliente e o resto segue cotando (ou declina por idade). Calibrado para a
+ * assertividade sobre RFQ enviada (D036) ficar perto de 70% a 90% num mês
+ * inteiro na visão "Todos".
+ */
+const OUTCOME = { closed: 0.8, declined: 0.9, cancelled: 0.95 } as const;
+
 /** ISO de um dia + hora de Brasília. */
 function brtIso(day: string, hour: number, minute: number): string {
   const hh = String(hour).padStart(2, '0');
@@ -500,6 +517,12 @@ function daysInMonth(monthKey: string): number {
 
 function addDaysIso(iso: string, days: number): string {
   return new Date(new Date(iso).getTime() + days * 86_400_000).toISOString();
+}
+
+/** Fechamento só em dia útil: sábado e domingo passam para a segunda. */
+function nextWeekday(iso: string): string {
+  const dow = new Date(brtDay(iso) + 'T12:00:00Z').getUTCDay();
+  return dow === 6 ? addDaysIso(iso, 2) : dow === 0 ? addDaysIso(iso, 1) : iso;
 }
 
 /** Carteira dos outros clientes: do mês corrente a `PANEL_HISTORY_MONTHS` atrás. */
@@ -520,7 +543,10 @@ export function buildGeneratedQuotations(today: string): PanelQuotation[] {
     for (let i = 0; i < volume; i += 1) {
       // Sorteia tudo antes de filtrar, para os meses passados não mudarem
       // conforme o dia de hoje avança.
-      const day = `${m}-${String(1 + Math.floor(rand() * days)).padStart(2, '0')}`;
+      // Dia estratificado: o pedido i cai na i-ésima fatia do mês, com o sorteio
+      // escolhendo o ponto dentro dela. Semanas com volume parecido, sem picos
+      // de 3 ou 30 RFQs que fariam a assertividade semanal ir de 0% a 300%.
+      const day = `${m}-${String(1 + Math.floor(((i + rand()) / volume) * days)).padStart(2, '0')}`;
       const hour = 8 + Math.floor(rand() * 9);
       const minute = Math.floor(rand() * 60);
       const modal = pickWeighted(rand, MODALS);
@@ -565,20 +591,21 @@ export function buildGeneratedQuotations(today: string): PanelQuotation[] {
       let state: QuotationState;
       let closedAt: string | null = null;
       // A cotação chegou a ser enviada ao cliente? (os três primeiros ramos)
-      const reachedClient = rfqSentAt !== null && outcomeDraw < 0.82;
+      const reachedClient =
+        rfqSentAt !== null && outcomeDraw < OUTCOME.cancelled;
       if (!rfqSentAt) {
         state = ageDays > 30 ? 'CANCELADO' : 'AGUARDANDO_DADOS';
-      } else if (outcomeDraw < 0.5) {
-        closedAt = addDaysIso(rfqSentAt, closeDays);
+      } else if (outcomeDraw < OUTCOME.closed) {
+        closedAt = nextWeekday(addDaysIso(rfqSentAt, closeDays));
         if (brtDay(closedAt) >= today) {
           closedAt = null;
           state = 'ENVIADA_CLIENTE';
         } else {
           state = 'FECHADA';
         }
-      } else if (outcomeDraw < 0.74) {
+      } else if (outcomeDraw < OUTCOME.declined) {
         state = ageDays > closeDays ? 'DECLINADA' : 'ENVIADA_CLIENTE';
-      } else if (outcomeDraw < 0.82) {
+      } else if (outcomeDraw < OUTCOME.cancelled) {
         state = 'CANCELADO';
       } else {
         state = ageDays > 45 ? 'DECLINADA' : 'COTANDO';

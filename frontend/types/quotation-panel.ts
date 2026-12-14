@@ -44,7 +44,7 @@ export interface PanelQuotation {
   /** Envio das RFQs aos agentes. `null`: RFQ ainda não enviada. */
   rfqSentAt: string | null;
   /**
-   * Envio da cotação ao cliente (a cotação "feita"). `null`: ainda não saiu,
+   * Envio da cotação ao cliente. `null`: ainda não saiu,
    * ou a cotação parou antes (sem resposta dos agentes, cancelada no preparo).
    */
   sentToClientAt: string | null;
@@ -138,13 +138,16 @@ export interface Ranking {
 export type AssertivenessScope = 'homologados' | 'todos';
 
 export interface AssertivenessResult {
-  /** Cotações feitas (enviadas ao cliente) no período. */
-  made: number;
+  /** Cotações com RFQ enviada aos agentes no período (pela data da RFQ). */
+  rfqSent: number;
   /** Fechadas no período, qualquer agente. */
   closedAll: number;
   /** Fechadas no período com agente homologado. */
   closedHomologated: number;
-  /** `null` quando nenhuma cotação foi feita no período (a tela mostra "—"). */
+  /**
+   * `null` quando nenhuma RFQ foi enviada no período (a tela mostra "—").
+   * Pode passar de 1: cada ponta conta pela própria data.
+   */
   rateAll: number | null;
   rateHomologated: number | null;
 }

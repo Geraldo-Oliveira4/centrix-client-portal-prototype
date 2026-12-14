@@ -275,27 +275,27 @@ test('ranking de modal separa FCL e LCL; ranking de país usa a procedência', (
 
 const NOV = { from: '2026-11-01', to: '2026-11-30' };
 
-test('assertividade: fechadas no período ÷ feitas (enviadas ao cliente) no período', () => {
+test('assertividade: fechadas no período ÷ com RFQ enviada no período (D036)', () => {
   const rows = [
-    // feita e fechada no período, homologado
-    q({ sentToClientAt: '2026-11-03T12:00:00.000Z' }),
-    // feita e fechada no período, NÃO homologado
+    // RFQ e fechamento no período, homologado
+    q({ rfqSentAt: '2026-11-03T12:00:00.000Z' }),
+    // RFQ e fechamento no período, NÃO homologado
     q({
-      sentToClientAt: '2026-11-04T12:00:00.000Z',
+      rfqSentAt: '2026-11-04T12:00:00.000Z',
       winnerAgent: 'Theta Freight',
       winnerHomologated: false,
     }),
-    // feita no período, ainda com o cliente
+    // RFQ no período, ainda com o cliente
     q({
-      sentToClientAt: '2026-11-05T12:00:00.000Z',
+      rfqSentAt: '2026-11-05T12:00:00.000Z',
       state: 'ENVIADA_CLIENTE',
       closedAt: null,
       winnerAgent: null,
       winnerHomologated: null,
     }),
-    // feita no período e perdida
+    // RFQ no período e perdida
     q({
-      sentToClientAt: '2026-11-06T12:00:00.000Z',
+      rfqSentAt: '2026-11-06T12:00:00.000Z',
       state: 'DECLINADA',
       closedAt: null,
       winnerAgent: null,
@@ -303,17 +303,30 @@ test('assertividade: fechadas no período ÷ feitas (enviadas ao cliente) no per
       lostAt: '2026-11-09T12:00:00.000Z',
       lossReason: 'Preço acima da concorrência',
     }),
-    // feita em outubro, fechada em novembro: conta só no numerador
+    // RFQ no período, ainda cotando: NUNCA foi enviada ao cliente, mas conta
+    // no denominador (a base agora é a RFQ, não o envio ao cliente)
     q({
-      sentToClientAt: '2026-10-28T12:00:00.000Z',
+      rfqSentAt: '2026-11-20T12:00:00.000Z',
+      sentToClientAt: null,
+      state: 'COTANDO',
+      closedAt: null,
+      winnerAgent: null,
+      winnerHomologated: null,
+    }),
+    // RFQ em outubro, fechada em novembro: conta só no numerador
+    q({
+      requestedAt: '2026-10-28T11:00:00.000Z',
+      rfqSentAt: '2026-10-28T12:00:00.000Z',
+      sentToClientAt: '2026-10-29T12:00:00.000Z',
       closedAt: '2026-11-02T15:00:00.000Z',
     }),
-    // feita em novembro, fechada em dezembro: conta só no denominador
+    // RFQ em novembro, fechada em dezembro: conta só no denominador
     q({
-      sentToClientAt: '2026-11-27T12:00:00.000Z',
+      rfqSentAt: '2026-11-27T12:00:00.000Z',
+      sentToClientAt: '2026-11-27T18:00:00.000Z',
       closedAt: '2026-12-02T15:00:00.000Z',
     }),
-    // nunca enviada ao cliente: não entra em lugar nenhum
+    // RFQ ainda não enviada: não entra em lugar nenhum
     q({
       rfqSentAt: null,
       sentToClientAt: null,
@@ -325,18 +338,80 @@ test('assertividade: fechadas no período ÷ feitas (enviadas ao cliente) no per
   ];
   const r = assertiveness(rows, NOV);
   assert.deepEqual(r, {
-    made: 5,
+    rfqSent: 6,
     closedAll: 3,
     closedHomologated: 2,
-    rateAll: 0.6,
-    rateHomologated: 0.4,
+    rateAll: 0.5,
+    rateHomologated: 2 / 6,
   });
-  assert.deepEqual(assertivenessView(r, 'todos'), { closed: 3, rate: 0.6 });
+  assert.deepEqual(assertivenessView(r, 'todos'), { closed: 3, rate: 0.5 });
   assert.deepEqual(assertivenessView(r, 'homologados'), {
     closed: 2,
-    rate: 0.4,
+    rate: 2 / 6,
   });
-  assert.equal(formatRate(r.rateHomologated), '40%');
+  assert.equal(formatRate(r.rateHomologated), '33%');
+});
+
+test('assertividade: a data do envio ao cliente não decide nada', () => {
+  // RFQ em novembro, cotação enviada ao cliente em dezembro: é de novembro.
+  const r = assertiveness(
+    [
+      q({
+        rfqSentAt: '2026-11-30T20:00:00.000Z',
+        sentToClientAt: '2026-12-01T15:00:00.000Z',
+        closedAt: '2026-12-05T15:00:00.000Z',
+      }),
+    ],
+    NOV,
+  );
+  assert.equal(r.rfqSent, 1);
+  assert.equal(r.closedAll, 0);
+  // RFQ pelo dia de Brasília: 01/12 às 01h UTC ainda é 30/11 em Brasília.
+  const brt = assertiveness(
+    [
+      q({
+        rfqSentAt: '2026-12-01T01:00:00.000Z',
+        closedAt: null,
+        state: 'COTANDO',
+      }),
+    ],
+    NOV,
+  );
+  assert.equal(brt.rfqSent, 1);
+});
+
+test('assertividade: fechadas não são filtradas pelas RFQs do período e a taxa passa de 100%', () => {
+  // Semana curta: 2 RFQs na semana, 3 fechamentos na semana (de RFQs antigas).
+  const WEEK = { from: '2026-11-23', to: '2026-11-27' };
+  const rows = [
+    q({
+      rfqSentAt: '2026-11-24T12:00:00.000Z',
+      closedAt: null,
+      state: 'COTANDO',
+    }),
+    q({
+      rfqSentAt: '2026-11-25T12:00:00.000Z',
+      closedAt: null,
+      state: 'COTANDO',
+    }),
+    q({
+      rfqSentAt: '2026-11-05T12:00:00.000Z',
+      closedAt: '2026-11-23T15:00:00.000Z',
+    }),
+    q({
+      rfqSentAt: '2026-11-09T12:00:00.000Z',
+      closedAt: '2026-11-24T15:00:00.000Z',
+    }),
+    q({
+      rfqSentAt: '2026-11-10T12:00:00.000Z',
+      closedAt: '2026-11-26T15:00:00.000Z',
+    }),
+  ];
+  const r = assertiveness(rows, WEEK);
+  assert.equal(r.rfqSent, 2);
+  assert.equal(r.closedAll, 3);
+  assert.equal(r.rateAll, 1.5);
+  assert.equal(formatRate(r.rateAll), '150%');
 });
 
 test('assertividade: as duas visões têm o mesmo denominador; homologados nunca passa de todos', () => {
@@ -345,16 +420,33 @@ test('assertividade: as duas visões têm o mesmo denominador; homologados nunca
     q({ winnerHomologated: true }),
   ];
   const r = assertiveness(rows, NOV);
-  assert.equal(r.made, 2);
+  assert.equal(r.rfqSent, 2);
   assert.ok(r.rateHomologated! <= r.rateAll!);
 });
 
-test('assertividade sem cotação feita no período: null e "—", nunca 0%', () => {
-  const r = assertiveness([q({ sentToClientAt: null })], NOV);
-  assert.equal(r.made, 0);
+test('assertividade sem RFQ enviada no período: null e "—", nunca 0%', () => {
+  const r = assertiveness(
+    [
+      q({
+        rfqSentAt: null,
+        sentToClientAt: null,
+        closedAt: null,
+        state: 'AGUARDANDO_DADOS',
+      }),
+    ],
+    NOV,
+  );
+  assert.equal(r.rfqSent, 0);
   assert.equal(r.rateAll, null);
   assert.equal(r.rateHomologated, null);
   assert.equal(formatRate(r.rateAll), '—');
+  // Fechamento no período sem nenhuma RFQ no período: ainda "—" (sem base).
+  const onlyClosed = assertiveness(
+    [q({ rfqSentAt: '2026-10-20T12:00:00.000Z' })],
+    NOV,
+  );
+  assert.equal(onlyClosed.closedAll, 1);
+  assert.equal(onlyClosed.rateAll, null);
 });
 
 // --- Motivos de não fechamento -------------------------------------------------

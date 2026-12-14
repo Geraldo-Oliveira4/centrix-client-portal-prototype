@@ -12,8 +12,10 @@ import {
   defaultGoals,
 } from './panel-fixtures.ts';
 import {
+  addMonths,
   assertiveness,
   brtDay,
+  formatRate,
   businessHoursBetween,
   hoursBetween,
   monthlyClosed,
@@ -222,12 +224,58 @@ test('origem: as do Cliente Demo vêm do portal; da carteira, parte do portal', 
   );
 });
 
-const SNAPSHOT = { rows: 662, closed: 315 };
+// Retrato da carteira depois da calibração para a assertividade sobre RFQ
+// enviada (D036, 14/12/2026). Antes: 662 linhas e 315 fechadas. Mudar estes
+// números é mudar o que o painel mostra: faça de propósito.
+const SNAPSHOT = { rows: 644, closed: 474 };
 
-test('analista e origem não mudam os números de antes (o sorteio é o mesmo)', () => {
+test('a carteira não muda sem querer (o sorteio é o mesmo)', () => {
   const rows = buildPanelQuotations(TODAY);
   const closed = rows.filter((r) => r.state === 'FECHADA');
-  // Retrato tirado antes de acrescentar analista e origem.
   assert.equal(rows.length, SNAPSHOT.rows);
   assert.equal(closed.length, SNAPSHOT.closed);
+});
+
+/** Os meses inteiros dos 12 anteriores ao corrente. */
+function fullMonths(today: string): { from: string; to: string }[] {
+  const out = [];
+  for (let i = 12; i >= 1; i -= 1) {
+    const m = addMonths(today.slice(0, 7), -i);
+    const last = new Date(addMonths(m, 1) + '-01T12:00:00Z');
+    last.setUTCDate(0);
+    out.push({ from: m + '-01', to: last.toISOString().slice(0, 10) });
+  }
+  return out;
+}
+
+test('assertividade sobre RFQ (D036): mês inteiro perto de 70% a 90%', () => {
+  const rows = buildPanelQuotations(TODAY);
+  const rates = fullMonths(TODAY).map((p) => assertiveness(rows, p));
+  for (const r of rates) {
+    assert.ok(r.rateAll! >= 0.55 && r.rateAll! <= 1.05, `todos: ${r.rateAll}`);
+  }
+  const inBand = (x: number | null) => x !== null && x >= 0.7 && x <= 0.9;
+  assert.ok(rates.filter((r) => inBand(r.rateAll)).length >= 6);
+  assert.ok(rates.some((r) => inBand(r.rateHomologated)));
+});
+
+test('assertividade sobre RFQ (D036): alguma semana curta passa um pouco de 100%', () => {
+  const rows = buildPanelQuotations(TODAY);
+  const weeks = [];
+  // Semanas de segunda a sexta nos últimos seis meses.
+  let monday = new Date(TODAY + 'T12:00:00Z');
+  monday.setUTCDate(monday.getUTCDate() - ((monday.getUTCDay() + 6) % 7) - 7);
+  for (let i = 0; i < 26; i += 1) {
+    const friday = new Date(monday.getTime() + 4 * 86_400_000);
+    weeks.push({
+      from: monday.toISOString().slice(0, 10),
+      to: friday.toISOString().slice(0, 10),
+    });
+    monday = new Date(monday.getTime() - 7 * 86_400_000);
+  }
+  const rates = weeks.map((p) => assertiveness(rows, p).rateAll);
+  assert.ok(
+    rates.some((x) => x !== null && x > 1 && x <= 1.3),
+    rates.map((x) => formatRate(x)).join(' '),
+  );
 });

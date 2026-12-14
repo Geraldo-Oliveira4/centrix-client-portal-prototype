@@ -532,14 +532,15 @@ export function isPanelEmpty(
 }
 
 // ---------------------------------------------------------------------------
-// Assertividade (definição do Orsi, 11/12/2026)
+// Assertividade (D036, 14/12/2026)
 // ---------------------------------------------------------------------------
 
 /**
- * Assertividade = cotações FECHADAS no período ÷ cotações FEITAS no período.
- * "Feita" é a cotação enviada ao cliente. Cada ponta conta pela própria data
- * (fechamento e envio ao cliente), então num período curto a taxa pode, em
- * tese, passar de 100%: fechamentos de cotações feitas no período anterior.
+ * Assertividade = cotações FECHADAS no período ÷ cotações com RFQ ENVIADA aos
+ * agentes no período. Cada ponta conta pela própria data (fechamento e envio
+ * da RFQ): as fechadas NÃO são filtradas pelas RFQs do período. Por isso, num
+ * período curto, a taxa pode passar de 100% (fechamentos de RFQs enviadas
+ * antes) — e não é limitada: a tela mostra o valor real com uma nota.
  *
  * Duas visões, com o mesmo denominador: "Só homologados" conta no numerador só
  * o fechamento com agente homologado (o que a Freitas rentabiliza); "Todos"
@@ -549,12 +550,11 @@ export function assertiveness(
   rows: PanelQuotation[],
   period: PanelPeriod,
 ): AssertivenessResult {
-  let made = 0;
+  let rfqSent = 0;
   let closedAll = 0;
   let closedHomologated = 0;
   for (const q of rows) {
-    if (q.sentToClientAt && inPeriod(brtDay(q.sentToClientAt), period))
-      made += 1;
+    if (q.rfqSentAt && inPeriod(brtDay(q.rfqSentAt), period)) rfqSent += 1;
     const day = closedDay(q);
     if (day !== null && inPeriod(day, period)) {
       closedAll += 1;
@@ -562,11 +562,11 @@ export function assertiveness(
     }
   }
   return {
-    made,
+    rfqSent,
     closedAll,
     closedHomologated,
-    rateAll: made > 0 ? closedAll / made : null,
-    rateHomologated: made > 0 ? closedHomologated / made : null,
+    rateAll: rfqSent > 0 ? closedAll / rfqSent : null,
+    rateHomologated: rfqSent > 0 ? closedHomologated / rfqSent : null,
   };
 }
 
@@ -585,8 +585,8 @@ export function assertivenessView(
 // ---------------------------------------------------------------------------
 
 /**
- * Cotações feitas que não fecharam (DECLINADA ou CANCELADO depois do envio ao
- * cliente), com o desfecho dentro do período. Sem motivo registrado, a linha
+ * Cotações enviadas ao cliente que não fecharam (DECLINADA ou CANCELADO depois
+ * do envio), com o desfecho dentro do período. Sem motivo registrado, a linha
  * sai do ranking e conta em `missing`.
  */
 export function lostInPeriod(
