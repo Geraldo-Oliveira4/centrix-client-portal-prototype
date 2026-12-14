@@ -227,7 +227,7 @@ export function PanelView({ today }: { today: string }) {
             <div className="lg:col-span-2">
               <RankingCard
                 title="Motivos de não fechamento"
-                subtitle="Cotações feitas que não fecharam (declinadas ou canceladas depois do envio ao cliente), pelo motivo registrado"
+                subtitle="Cotações enviadas ao cliente que não fecharam (declinadas ou canceladas depois do envio), pelo motivo registrado"
                 icon={ThumbsDown}
                 ranking={lossReasons}
                 total={lost.length}
@@ -235,7 +235,7 @@ export function PanelView({ today }: { today: string }) {
                 emptyLabel={
                   filters.agents.length > 0
                     ? 'Não se aplica com filtro de agente: cotação que não fechou não tem agente vencedor.'
-                    : 'Nenhuma cotação feita deixou de fechar no período.'
+                    : 'Nenhuma cotação enviada ao cliente deixou de fechar no período.'
                 }
                 countNoun={['cotação', 'cotações']}
               />
@@ -244,8 +244,8 @@ export function PanelView({ today }: { today: string }) {
               <p className="font-medium text-foreground">
                 {lost.length}{' '}
                 {lost.length === 1
-                  ? 'cotação feita não fechou'
-                  : 'cotações feitas não fecharam'}{' '}
+                  ? 'cotação enviada ao cliente não fechou'
+                  : 'cotações enviadas ao cliente não fecharam'}{' '}
                 no período
               </p>
               <p className="mt-2">

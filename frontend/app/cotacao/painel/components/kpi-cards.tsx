@@ -226,22 +226,30 @@ export function KpiCards({
           info={
             <InfoTip label="Fórmula da assertividade">
               <strong>
-                Assertividade = cotações fechadas no período ÷ cotações feitas
-                (enviadas ao cliente) no período.
+                Assertividade = cotações fechadas no período ÷ cotações com RFQ
+                enviada no período.
               </strong>{' '}
               &ldquo;Só homologados&rdquo; conta só os fechamentos com agente
               homologado, os que a Freitas rentabiliza; &ldquo;Todos&rdquo;
-              inclui os não homologados. Cada lado conta pela própria data.
+              inclui os não homologados. Cada lado conta pela própria data:
+              fechadas pela data do fechamento, RFQs pela data do envio aos
+              agentes.
             </InfoTip>
           }
         >
           <p>
             {!assertivenessApplies
               ? 'Não se aplica com filtro de agente: o agente vencedor só existe nas cotações fechadas.'
-              : assertiveness.made === 0
-                ? 'Nenhuma cotação enviada ao cliente no período'
-                : `${view.closed} ${scope === 'homologados' ? 'fechadas com agente homologado' : 'fechadas'} de ${assertiveness.made} feitas`}
+              : assertiveness.rfqSent === 0
+                ? 'Nenhuma cotação com RFQ enviada no período'
+                : `${view.closed} ${scope === 'homologados' ? 'fechadas com agente homologado' : 'fechadas'} de ${assertiveness.rfqSent} com RFQ enviada`}
           </p>
+          {assertivenessApplies && view.rate !== null && view.rate > 1 ? (
+            <p className="text-xs">
+              Pode passar de 100% em períodos curtos: fechamentos e RFQs contam
+              cada um pela própria data.
+            </p>
+          ) : null}
           {assertivenessApplies &&
           scope === 'homologados' &&
           assertiveness.closedAll > assertiveness.closedHomologated ? (
