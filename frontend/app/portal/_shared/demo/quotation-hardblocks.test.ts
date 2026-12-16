@@ -26,6 +26,7 @@ function complete(patch: FormSnapshot = {}): FormSnapshot {
     stackability: 'true',
     carga_tombavel: 'false',
     carga_refrigerada: 'false',
+    volumes: ['4 Pallet · 120 × 100 × 110 cm · 1.520 kg · 5,280 m³'],
     client_reference: 'PO-DEMO-0001',
     ...patch,
   };
@@ -50,6 +51,7 @@ test('formulário vazio: os dez itens "sempre" bloqueiam, na ordem da tela', () 
     'carga_perigosa',
     'stackability',
     'carga_tombavel',
+    'volumes',
     'client_reference',
   ]);
 });
@@ -162,12 +164,13 @@ test('NCM precisa de 8 dígitos, com ou sem pontos', () => {
 
 test('valor da carga: SÓ para DAP, DDP, CIP e CIF, e maior que zero', () => {
   for (const incoterm of ['CIP', 'CIF']) {
-    assert.deepEqual(items(complete({ incoterm })), ['declared_value']);
+    // CIF also asks the insurance; answered here, so only the value is left.
+    assert.deepEqual(items(complete({ incoterm, insurance_required: 'false' })), ['declared_value']);
     assert.deepEqual(
-      items(complete({ incoterm, declared_value: '12.500,00' })),
+      items(complete({ incoterm, declared_value: '12.500,00', insurance_required: 'true' })),
       [],
     );
-    assert.deepEqual(items(complete({ incoterm, declared_value: '0' })), [
+    assert.deepEqual(items(complete({ incoterm, declared_value: '0', insurance_required: 'true' })), [
       'declared_value',
     ]);
   }
@@ -207,7 +210,7 @@ test('temperatura mínima: SÓ para carga refrigerada', () => {
 
 test('trocar o incoterm revalida: o mesmo formulário ganha e perde itens', () => {
   const cif = complete({ incoterm: 'CIF' });
-  assert.deepEqual(items(cif), ['declared_value']);
+  assert.deepEqual(items(cif), ['declared_value', 'insurance_required']);
   assert.deepEqual(items({ ...cif, incoterm: 'FOB' }), []);
   assert.deepEqual(items({ ...cif, incoterm: 'FOB', porto_embarque: '' }), [
     'local_embarque',
@@ -248,4 +251,30 @@ test('na revisão, o snapshot enviado vale mais que o payload', () => {
     (b) => b.item,
   );
   assert.ok(items.includes('price_or_performance'));
+});
+
+test('seguro: obrigatório SÓ no CIF, com o motivo do CIF', () => {
+  const cif = evaluateHardblocks(complete({ incoterm: 'CIF', declared_value: '1000' }));
+  assert.equal(cif.applies.insurance, true);
+  assert.deepEqual(
+    cif.blocks.map((b) => [b.item, b.field, b.reason]),
+    [['insurance_required', 'insurance_required', 'No CIF, informe o seguro da carga.']],
+  );
+  // "Não" é resposta: o que bloqueia é a falta de escolha, não a recusa.
+  assert.deepEqual(items(complete({ incoterm: 'CIF', declared_value: '1000', insurance_required: 'false' })), []);
+  assert.deepEqual(items(complete({ incoterm: 'CIF', declared_value: '1000', insurance_required: 'true' })), []);
+  for (const incoterm of ['FOB', 'FCA', 'EXW', 'CIP', 'DAP', 'DDP', 'CPT']) {
+    const report = evaluateHardblocks(complete({ incoterm }));
+    assert.equal(report.applies.insurance, false, incoterm);
+    assert.ok(!report.blocks.some((b) => b.item === 'insurance_required'), incoterm);
+  }
+});
+
+test('volumes: ao menos uma linha completa, exceto no FCL (que pede equipamento)', () => {
+  const none = evaluateHardblocks(complete({ volumes: [] }));
+  assert.deepEqual(none.blocks.map((b) => [b.item, b.field]), [['volumes', 'volumes']]);
+  assert.match(none.blocks[0].reason, /quantidade, tipo, medidas e peso/);
+  assert.deepEqual(items(complete({ volumes: [], tipo_embarque: 'FCL' })), []);
+  assert.deepEqual(items(complete({ volumes: [], tipo_embarque: 'LCL' })), ['volumes']);
+  assert.deepEqual(items(complete({ volumes: [], modal: 'AEREO', porto_destino: [], aeroporto_destino: ['GRU'] })), ['volumes']);
 });

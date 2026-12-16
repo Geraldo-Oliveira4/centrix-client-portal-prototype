@@ -38,7 +38,7 @@ import {
 } from '@/constants';
 import type { Hardblock } from '@/app/portal/_shared/demo/quotation-hardblocks';
 import { pendingCountLabel, visibleQuestions } from '@/app/portal/_shared/demo/quotation-checkout';
-import { FIELD_BLOCKS_SUMMARY_ID } from './field-blocks';
+import { CLIENT_INSURANCE_QUESTION, FIELD_BLOCKS_SUMMARY_ID } from './field-blocks';
 import { SegmentedChoice, YES_NO_OPTIONS, type SegmentedOption } from './segmented-choice';
 import type { ManualFormValues } from './manual-form';
 
@@ -93,6 +93,9 @@ const CHOICE_QUESTIONS: Partial<Record<keyof ManualFormValues, { question: strin
   },
   stackability: { question: 'A carga é empilhável?', options: YES_NO_OPTIONS },
   carga_tombavel: { question: 'A carga é tombável?', options: YES_NO_OPTIONS },
+  // Only asked in CIF (hardblock `insurance_required`); the reason under the
+  // question says why.
+  insurance_required: { question: CLIENT_INSURANCE_QUESTION, options: YES_NO_OPTIONS },
 };
 
 const MODAL_OPTIONS: SegmentedOption[] = [
@@ -392,6 +395,10 @@ function QuestionRow({
           focusNext(field);
         }}
       />,
+      // Conditional question: the reason says why it is asked now ("No CIF").
+      field === 'insurance_required' ? (
+        <p className="mt-1 text-sm text-portal-neutral">{block.reason}</p>
+      ) : undefined,
     );
   }
 

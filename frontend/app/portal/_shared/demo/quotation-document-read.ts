@@ -14,6 +14,12 @@
 // itens", e o texto de Particularidades traz três frases que têm campo próprio
 // (data de chegada, carga perigosa, seguro) — é o caso que as sugestões
 // existem para resolver. Tudo fictício.
+//
+// Volumes (16/12/2026): a leitura traz as linhas do packing list da carga 1,
+// completas, com a marca "lido do documento" no bloco. São números fictícios e
+// redondos o bastante para quem assiste conferir o CBM de cabeça.
+
+import type { CreateVolumeItem } from '../../../../types/quotation.ts';
 
 /** Quanto tempo a barra de leitura leva, em milissegundos. */
 export const DOCUMENT_READ_DURATION_MS = 1800;
@@ -23,6 +29,11 @@ export interface DocumentReadResult {
   values: Record<string, string | string[]>;
   /** Os campos que a leitura preencheu, para a marca "lido do documento". */
   fields: string[];
+  /**
+   * As linhas de volume da carga 1, lidas do packing list. Opcional: um
+   * rascunho salvo antes desta versão não as tem.
+   */
+  volumes?: CreateVolumeItem[];
   /** Os arquivos que foram lidos, para a tela dizer de onde veio. */
   sources: string[];
 }
@@ -40,16 +51,42 @@ const READ_VALUES: Record<string, string | string[]> = {
     'Precisamos receber a carga até 08/01/2027. A carga não é perigosa. Temos seguro próprio, não precisa contratar.',
 };
 
+const READ_VOLUMES: CreateVolumeItem[] = [
+  {
+    quantity: 4,
+    embalagem: 'PALLET',
+    comprimento: 120,
+    largura: 100,
+    altura: 110,
+    dimensao_unidade: 'CM',
+    peso_bruto: 1520,
+    peso_unidade: 'KG',
+    volume_m3: 5.28,
+  },
+  {
+    quantity: 6,
+    embalagem: 'CAIXA',
+    comprimento: 60,
+    largura: 40,
+    altura: 50,
+    dimensao_unidade: 'CM',
+    peso_bruto: 180,
+    peso_unidade: 'KG',
+    volume_m3: 0.72,
+  },
+];
+
 /**
  * Lê os documentos enviados. Sem arquivo, não há leitura: devolve vazio, e o
  * passo 2 abre em branco como no preenchimento manual.
  */
 export function readQuotationDocuments(fileNames: string[]): DocumentReadResult {
   const sources = fileNames.filter((name) => name.trim().length > 0);
-  if (sources.length === 0) return { values: {}, fields: [], sources: [] };
+  if (sources.length === 0) return { values: {}, fields: [], sources: [], volumes: [] };
   return {
     values: { ...READ_VALUES },
-    fields: Object.keys(READ_VALUES),
+    fields: [...Object.keys(READ_VALUES), 'volumes'],
     sources,
+    volumes: READ_VOLUMES.map((line) => ({ ...line })),
   };
 }

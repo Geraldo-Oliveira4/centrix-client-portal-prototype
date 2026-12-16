@@ -22,13 +22,13 @@ import {
   SelectValue,
   Switch,
 } from '@/components/ui';
-import type { QuotationModal } from '@/types/quotation';
+import type { CreateVolumeItem } from '@/types/quotation';
 import {
   cargoField,
   type ExtraCargo,
 } from '@/app/portal/_shared/demo/quotation-cargos';
 import { FieldBlockHint, FieldCollapse, fieldAnchor } from './field-blocks';
-import { VolumesTable } from './volumes-table';
+import { CargoVolumesEditor } from './cargo-volumes-editor';
 
 const CURRENCIES = ['BRL', 'USD', 'EUR', 'GBP', 'CNY', 'ARS', 'CLP', 'MXN', 'CHF'];
 
@@ -40,10 +40,8 @@ export function ExtraCargoCard({
   hardblockMode,
   showNcm,
   showVolumes,
-  modal,
-  onAddVolume,
-  onEditVolume,
-  onDeleteVolume,
+  onVolumesChange,
+  disabled,
 }: {
   /** 2..N — a carga 1 é o próprio formulário. */
   number: number;
@@ -53,11 +51,10 @@ export function ExtraCargoCard({
   /** Cotação V2: Sim/Não explícito para carga perigosa, NCM condicional. */
   hardblockMode: boolean;
   showNcm: boolean;
+  /** Every shipment but FCL, the same condition as the `volumes` hardblock. */
   showVolumes: boolean;
-  modal?: QuotationModal;
-  onAddVolume: () => void;
-  onEditVolume: (index: number) => void;
-  onDeleteVolume: (index: number) => void;
+  onVolumesChange: (volumes: CreateVolumeItem[]) => void;
+  disabled?: boolean;
 }) {
   const id = (field: string) => fieldAnchor(cargoField(number, field));
   const input = (field: string) => `${id(field)}-input`;
@@ -285,12 +282,12 @@ export function ExtraCargoCard({
       </div>
 
       {showVolumes && (
-        <VolumesTable
+        <CargoVolumesEditor
+          field={cargoField(number, 'volumes')}
+          cargoTitle={title}
           volumes={cargo.volumes}
-          modal={modal}
-          onAdd={onAddVolume}
-          onEdit={onEditVolume}
-          onDelete={onDeleteVolume}
+          onChange={onVolumesChange}
+          disabled={disabled}
         />
       )}
 

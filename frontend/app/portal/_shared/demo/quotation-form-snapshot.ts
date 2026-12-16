@@ -18,6 +18,12 @@
 // stored today still reads right if a label is reworded tomorrow.
 
 import type { ManualFormDraft } from '../../../cotacao/nova-cotacao/components/manual-form';
+import {
+  completeVolumeSummaries,
+  lineCbm,
+  lineKg,
+  type VolumeLine,
+} from './quotation-volumes.ts';
 
 export type SnapshotValue = string | string[];
 export type FormSnapshot = Record<string, SnapshotValue>;
@@ -54,6 +60,7 @@ export const SNAPSHOT_FIELDS = [
   'temperatura_min',
   'temperatura_max',
   'cargo',
+  'volumes',
   'declared_value_currency',
   'declared_value',
   'insurance_required',
@@ -94,6 +101,7 @@ export const SNAPSHOT_FIELD_LABELS: Record<SnapshotField, string> = {
   temperatura_min: 'Temperatura mínima',
   temperatura_max: 'Temperatura máxima',
   cargo: 'Equipamentos e volumes',
+  volumes: 'Volumes',
   declared_value_currency: 'Moeda do valor da carga',
   declared_value: 'Valor da carga',
   insurance_required: 'Seguro do agente de cargas',
@@ -134,8 +142,10 @@ export function formatSnapshotValue(
   value: SnapshotValue | undefined,
 ): string {
   const list = Array.isArray(value) ? value.filter(Boolean) : null;
+  // A volume line already reads "4 Pallet · 120 × 100 × 110 cm · ...": the
+  // lines are set apart with ";" so the dots stay inside each one.
   const raw = list
-    ? list.join(' · ')
+    ? list.join(field === 'volumes' ? '; ' : ' · ')
     : ((value as string | undefined) ?? '').trim();
   if (!raw) return 'não informado';
   if (YES_NO_FIELDS.includes(field)) {
@@ -228,9 +238,29 @@ function yesNo(value: unknown): string {
 
 interface CargoLine {
   quantity?: number | null;
+  embalagem?: string | null;
   peso_bruto?: number | null;
   peso_unidade?: string | null;
+  comprimento?: number | null;
+  largura?: number | null;
+  altura?: number | null;
+  dimensao_unidade?: string | null;
   volume_m3?: number | null;
+}
+
+/** A payload line in the shape `quotation-volumes.ts` reads (nulls dropped). */
+function asVolumeLine(line: CargoLine): VolumeLine {
+  return {
+    quantity: line.quantity ?? 0,
+    embalagem: (line.embalagem ?? undefined) as VolumeLine['embalagem'],
+    peso_bruto: line.peso_bruto ?? undefined,
+    peso_unidade: (line.peso_unidade ?? undefined) as VolumeLine['peso_unidade'],
+    comprimento: line.comprimento ?? undefined,
+    largura: line.largura ?? undefined,
+    altura: line.altura ?? undefined,
+    dimensao_unidade: (line.dimensao_unidade ?? undefined) as VolumeLine['dimensao_unidade'],
+    volume_m3: line.volume_m3 ?? undefined,
+  };
 }
 
 /**
@@ -242,13 +272,18 @@ function cargoSummary(equipments: CargoLine[], volumes: CargoLine[]): string {
   const lines = [...equipments, ...volumes];
   if (lines.length === 0) return '';
   const count = lines.reduce((sum, line) => sum + (line.quantity || 1), 0);
+  // Weight and m³ of a volume line come from `quotation-volumes.ts`, the same
+  // arithmetic the form and the receipt show; a line without the three
+  // dimensions (analyst dialog, older payloads) keeps its stored m³.
   const weight = lines.reduce(
-    (sum, line) =>
-      sum +
-      (line.peso_bruto || 0) * (line.peso_unidade === 'LB' ? 0.45359237 : 1),
+    (sum, line) => sum + (lineKg(asVolumeLine(line)) ?? 0),
     0,
   );
-  const volume = lines.reduce((sum, line) => sum + (line.volume_m3 || 0), 0);
+  const volume = lines.reduce(
+    (sum, line) =>
+      sum + (lineCbm(asVolumeLine(line)) ?? (line.volume_m3 || 0)),
+    0,
+  );
   const parts = [`${count} ${count === 1 ? 'item' : 'itens'}`];
   if (weight > 0) parts.push(`${Math.round(weight * 100) / 100} kg`);
   if (volume > 0) parts.push(`${Math.round(volume * 1000) / 1000} m³`);
@@ -307,6 +342,7 @@ export function snapshotFromDraft(
     temperatura_min: refrigerated ? text(v.temperatura_min) : '',
     temperatura_max: refrigerated ? text(v.temperatura_max) : '',
     cargo: cargoSummary(draft.equipments ?? [], draft.volumes ?? []),
+    volumes: completeVolumeSummaries(draft.volumes ?? []),
     declared_value_currency: text(v.declared_value_currency),
     declared_value: text(v.declared_value),
     insurance_required: text(v.insurance_required),
@@ -388,6 +424,7 @@ export function snapshotFromQuotation(q: SnapshotQuotation): FormSnapshot {
     temperatura_min: text(q.temperatura_min),
     temperatura_max: text(q.temperatura_max),
     cargo: cargoSummary(q.equipments ?? [], q.volumes ?? []),
+    volumes: completeVolumeSummaries((q.volumes ?? []).map(asVolumeLine)),
     declared_value_currency: text(q.declared_value_currency),
     declared_value: text(q.declared_value),
     insurance_required: yesNo(q.insurance_required),

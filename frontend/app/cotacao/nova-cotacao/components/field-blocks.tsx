@@ -19,6 +19,9 @@ import type { Hardblock } from '@/app/portal/_shared/demo/quotation-hardblocks';
 export const FIELD_BLOCKS_SUMMARY_ID = 'resumo-pendencias';
 
 /** The DOM id of a field's wrapper, the target of "ir para o campo". */
+/** The insurance question as the portal client reads it (Orsi, 10/12/2026). */
+export const CLIENT_INSURANCE_QUESTION = 'Deseja utilizar seguro do agente de cargas?';
+
 export function fieldAnchor(field: string): string {
   return `campo-${field}`;
 }

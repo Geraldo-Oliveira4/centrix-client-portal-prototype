@@ -89,13 +89,16 @@ export function advance(state: StepState, pendingCount: number): AdvanceResult {
   };
 }
 
-/** Os blocos do checkout e o passo que cada "Editar" abre. */
+/**
+ * Os blocos do checkout, na ordem do recibo, e o passo que cada "Editar" abre
+ * (16/12/2026: "Datas e seguro" num bloco; Particularidades no seu).
+ */
 export const REVIEW_BLOCKS = [
   'rota',
   'carga',
   'datas',
-  'seguro',
   'agentes',
+  'particularidades',
 ] as const;
 
 export type ReviewBlock = (typeof REVIEW_BLOCKS)[number];
@@ -104,8 +107,8 @@ export const REVIEW_BLOCK_STEP: Record<ReviewBlock, QuotationStep> = {
   rota: 'dados',
   carga: 'dados',
   datas: 'dados',
-  seguro: 'dados',
   agentes: 'agentes',
+  particularidades: 'dados',
 };
 
 /** "Editar" de um bloco do checkout. */

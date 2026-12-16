@@ -24,6 +24,7 @@
 
 import type { CreateVolumeItem } from '../../../../types/quotation.ts';
 import type { FormSnapshot } from './quotation-form-snapshot.ts';
+import { completeVolumeSummaries } from './quotation-volumes.ts';
 import type {
   Hardblock,
   HardblockItem,
@@ -82,6 +83,7 @@ export const CARGO_HARDBLOCK_ITEMS: readonly HardblockItem[] = [
   'carga_tombavel',
   'temperatura_min',
   'declared_value',
+  'volumes',
 ];
 
 /**
@@ -117,6 +119,7 @@ export function cargoSnapshot(
     temperatura_max: cargo.refrigerada ? cargo.temperatura_max.trim() : '',
     declared_value: cargo.declared_value.trim(),
     declared_value_currency: cargo.declared_value_currency,
+    volumes: completeVolumeSummaries(cargo.volumes),
   };
 }
 
@@ -128,8 +131,8 @@ export function cargoSnapshot(
  * - Com carga extra, todo item de carga ganha "(Carga N)" no rótulo — inclusive
  *   os da carga 1, senão "Produto" ao lado de "Produto (Carga 2)" leria como
  *   um campo do embarque.
- * - Os itens das cargas extras entram depois dos da carga 1 e antes do PO, que
- *   é a ordem em que o cliente encontra os campos na tela.
+ * - Os itens das cargas extras entram depois dos da carga 1 e antes do seguro
+ *   (CIF) e do PO, que é a ordem em que o cliente encontra os campos na tela.
  *
  * `evaluate` é a `evaluateHardblocks` (injetada para este módulo não depender
  * do VALOR de outro arquivo; o teste passa a real).
@@ -158,7 +161,11 @@ export function hardblocksWithCargos(
       }));
   });
 
-  const reference = first.findIndex((block) => block.item === 'client_reference');
+  // Insurance (CIF) sits under "Do embarque inteiro", below the cards, and the
+  // PO further down: the extra cargos come before whichever shows first.
+  const reference = first.findIndex(
+    (block) => block.item === 'insurance_required' || block.item === 'client_reference',
+  );
   const at = reference === -1 ? first.length : reference;
   return {
     applies: report.applies,
