@@ -91,10 +91,17 @@ import {
   extraCargoLines,
   type ExtraCargo,
 } from '@/app/portal/_shared/demo/quotation-cargos';
+import {
+  cargoVolumeBrief,
+  formatVolumeTotals,
+  shipmentVolumeTotals,
+  volumesForPayload,
+} from '@/app/portal/_shared/demo/quotation-volumes';
 import { ExtraCargoCard } from './extra-cargo-card';
+import { CargoVolumesEditor } from './cargo-volumes-editor';
+import { CLIENT_INSURANCE_QUESTION } from './field-blocks';
 
-/** The insurance question as the portal client reads it (Orsi, 10/12/2026). */
-export const CLIENT_INSURANCE_QUESTION = 'Deseja utilizar seguro do agente de cargas?';
+export { CLIENT_INSURANCE_QUESTION };
 function formatBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
@@ -253,6 +260,12 @@ interface ManualFormProps {
    */
   documentValues?: Record<string, string | string[]>;
   /**
+   * Portal: the volume rows the document reading (packing list) filled for
+   * cargo 1. While the rows are still exactly these, the block wears the
+   * "lido do documento" mark. The analyst passes nothing.
+   */
+  documentVolumes?: CreateVolumeItem[];
+  /**
    * Portal: suggestions from the free text (labelled "Particularidades" when
    * present) for fields that have their own control. Shown under the box with
    * "Usar" / "Ignorar"; nothing is applied without the click.
@@ -328,6 +341,12 @@ export interface ManualPayloadContext {
   attachmentNames?: string[];
   /** Hardblock mode: the incoterm requires the final delivery address. */
   deliveryAddressApplies?: boolean;
+  /**
+   * Portal volume rows (`multiCargo`): blank rows are dropped and `volume_m3`
+   * is the CBM of `quotation-volumes.ts`. The analyst passes nothing: its
+   * dialog stores the air chargeable weight in that same field.
+   */
+  portalVolumes?: boolean;
 }
 
 /**
@@ -342,7 +361,11 @@ export function buildManualQuotationPayload(
   const values = draft.values;
   const flags = draft.flags ?? {};
   const extras = draft.cargos ?? [];
-  const allVolumes = [...draft.volumes, ...extras.flatMap((cargo) => cargo.volumes)];
+  // Portal: blank rows stay out, and each line carries the CBM of
+  // `quotation-volumes.ts` as `volume_m3` — what the RFQ summary and the
+  // proposal card add up later.
+  const joined = [...draft.volumes, ...extras.flatMap((cargo) => cargo.volumes)];
+  const allVolumes = ctx.portalVolumes ? volumesForPayload(joined) : joined;
   return {
     source: 'manual',
     client_id: ctx.clientId ?? undefined,
@@ -393,8 +416,18 @@ export function buildManualQuotationPayload(
     agente_define_aeroporto_destino: flags.agenteDefineAeroportoDestino || undefined,
     destination_yard: values.destination_yard || undefined,
     client_reference: values.client_reference || undefined,
+    // The agents read the observations: with several cargos they also get the
+    // volumes of each one and the shipment total, from the same totals the
+    // form and the receipt show.
     observations: extras.length
-      ? [values.observations?.trim(), `Cargas adicionais:\n${extraCargoLines(extras).join('\n')}`].filter(Boolean).join('\n\n')
+      ? [
+          values.observations?.trim(),
+          `Cargas adicionais:\n${extraCargoLines(extras).join('\n')}`,
+          `Volumes por carga:\n${cargoVolumeBrief([
+            { product: values.product ?? '', volumes: draft.volumes },
+            ...extras,
+          ]).join('\n')}`,
+        ].filter(Boolean).join('\n\n')
       : values.observations || undefined,
     equipments: draft.equipments.length > 0 ? draft.equipments : undefined,
     volumes: allVolumes.length > 0 ? allVolumes : undefined,
@@ -417,7 +450,7 @@ export async function uploadManualAttachments(
   );
 }
 
-export function ManualForm({ clientId, onQuotationCreated, disabled, clientDna, attachmentFiles, onAttachmentFilesChange, createFn = createQuotation, exporterSection, exporterId, initialValues, draft, submitLabel, hardblocks, clientFacing, helpTips, onValuesChange, multiCargo, hideDesiredDeadline, documentValues, observationSuggestions, ignoredSuggestions: ignoredControl, blockedCopy, questionsFirst }: ManualFormProps) {
+export function ManualForm({ clientId, onQuotationCreated, disabled, clientDna, attachmentFiles, onAttachmentFilesChange, createFn = createQuotation, exporterSection, exporterId, initialValues, draft, submitLabel, hardblocks, clientFacing, helpTips, onValuesChange, multiCargo, hideDesiredDeadline, documentValues, documentVolumes, observationSuggestions, ignoredSuggestions: ignoredControl, blockedCopy, questionsFirst }: ManualFormProps) {
   // O rotulo com o "?" ao lado. Botao FORA do <label>: dentro dele, o clique
   // no "?" tambem focaria o campo.
   const withTip = (field: ManualFormHelpField, label: string, node: React.ReactNode) =>
@@ -550,6 +583,11 @@ export function ManualForm({ clientId, onQuotationCreated, disabled, clientDna, 
     carga_perigosa: watchCargaPerigosa,
     service_type: watchServiceType,
   });
+
+  // Portal (multiCargo): the volume rows show for EVERY shipment, from the
+  // start (the analyst's `showVolumeSection` waits for the modal). In FCL they
+  // are optional — the `volumes` hardblock skips FCL, which asks equipments.
+  const showPortalVolumes = true;
 
   // Track which client's DNA has already been applied so that clearing a field
   // and triggering a re-render (or a component remount) does not re-populate it.
@@ -792,6 +830,7 @@ export function ManualForm({ clientId, onQuotationCreated, disabled, clientDna, 
         exporterId,
         attachmentNames: attachmentFiles?.map((f) => f.name),
         deliveryAddressApplies: report?.applies.deliveryAddress,
+        portalVolumes: !!multiCargo,
       }),
     );
 
@@ -1762,7 +1801,17 @@ export function ManualForm({ clientId, onQuotationCreated, disabled, clientDna, 
                       Carga 1
                     </h3>
                     {cargoOneFields}
-                    {cargoOneVolumes}
+                    {showPortalVolumes && (
+                      <CargoVolumesEditor
+                        field="volumes"
+                        cargoTitle="Carga 1"
+                        optional={isFCL}
+                        volumes={volumes}
+                        onChange={setVolumes}
+                        read={!!documentVolumes?.length && JSON.stringify(volumes) === JSON.stringify(documentVolumes)}
+                        disabled={disabled}
+                      />
+                    )}
                     {declaredValueField}
                   </article>
                   {extraCargos.map((cargo, index) => (
@@ -1774,21 +1823,10 @@ export function ManualForm({ clientId, onQuotationCreated, disabled, clientDna, 
                       onRemove={() => removeCargo(cargo.id)}
                       hardblockMode={!!report}
                       showNcm={report?.applies.ncm ?? false}
-                      showVolumes={showVolumeSection}
-                      modal={watchModal}
-                      onAddVolume={() => {
-                        setVolumeCargo(index + 2);
-                        setEditingVolumeIndex(null);
-                        setVolumeDialogOpen(true);
-                      }}
-                      onEditVolume={(i) => {
-                        setVolumeCargo(index + 2);
-                        setEditingVolumeIndex(i);
-                        setVolumeDialogOpen(true);
-                      }}
-                      onDeleteVolume={(i) =>
-                        updateCargo(cargo.id, { volumes: cargo.volumes.filter((_, idx) => idx !== i) })
-                      }
+                      showVolumes={showPortalVolumes}
+                      volumesOptional={isFCL}
+                      onVolumesChange={(next) => updateCargo(cargo.id, { volumes: next })}
+                      disabled={disabled}
                     />
                   ))}
                 </div>
@@ -1810,6 +1848,14 @@ export function ManualForm({ clientId, onQuotationCreated, disabled, clientDna, 
                   <h3 id="carga-embarque-titulo" className="portal-h3">
                     Do embarque inteiro
                   </h3>
+                  {showPortalVolumes && extraCargos.length > 0 && (
+                    <p className="text-sm text-foreground" aria-live="polite">
+                      <span className="text-foreground/75">Total do embarque ({1 + extraCargos.length} cargas): </span>
+                      <span className="font-medium tabular-nums">
+                        {formatVolumeTotals(shipmentVolumeTotals([volumes, ...extraCargos.map((cargo) => cargo.volumes)]))}
+                      </span>
+                    </p>
+                  )}
                   {equipmentsBlock}
                   {insuranceField}
                 </section>
@@ -2034,7 +2080,7 @@ export function ManualForm({ clientId, onQuotationCreated, disabled, clientDna, 
               <span className="font-medium text-foreground">Resumo do envio:</span>{' '}
               {cargoCountSummary(
                 1 + extraCargos.length,
-                showVolumeSection ? countVolumes(allVolumes) : null,
+                showPortalVolumes ? countVolumes(allVolumes) : null,
                 isFCL ? equipments.length : null,
               )}
             </p>

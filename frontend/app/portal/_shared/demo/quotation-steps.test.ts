@@ -62,7 +62,8 @@ test('Editar de cada bloco abre o passo certo', () => {
   assert.equal(editBlock(review, 'rota').current, 'dados');
   assert.equal(editBlock(review, 'carga').current, 'dados');
   assert.equal(editBlock(review, 'datas').current, 'dados');
-  assert.equal(editBlock(review, 'seguro').current, 'dados');
+  assert.equal(editBlock(review, 'particularidades').current, 'dados');
+  assert.equal(editBlock(review, 'agentes').current, 'agentes');
   assert.equal(editBlock(review, 'agentes').current, 'agentes');
 });
 

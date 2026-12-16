@@ -44,6 +44,8 @@ export type HardblockItem =
   | 'un_number'
   | 'temperatura_min'
   | 'declared_value'
+  | 'volumes'
+  | 'insurance_required'
   | 'ncm';
 
 export interface Hardblock {
@@ -68,6 +70,14 @@ export interface HardblockApplies {
   minTemperature: boolean;
   declaredValue: boolean;
   ncm: boolean;
+  /**
+   * At least one complete volume line per cargo. Only quotations born under
+   * the rule (`VOLUME_RULE_FIELD`), and never FCL, where volumes are optional:
+   * the form asks for equipments (containers) there.
+   */
+  volumes: boolean;
+  /** CIF: the insurance answer is required (the seller insures the cargo). */
+  insurance: boolean;
 }
 
 export interface HardblockReport {
@@ -82,6 +92,34 @@ export const LOADING_INCOTERMS = ['FOB'];
 export const DELIVERY_ADDRESS_INCOTERMS = ['DAP', 'DDP'];
 export const DECLARED_VALUE_INCOTERMS = ['DAP', 'DDP', 'CIP', 'CIF'];
 export const NCM_INCOTERMS = ['DAP', 'DDP'];
+export const INSURANCE_INCOTERMS = ['CIF'];
+
+/**
+ * Marca de snapshot: "esta cotação nasceu com a regra de volumes" (16/12/2026).
+ *
+ * A exigência de volumes vale SÓ para cotações novas. Quem grava a marca é a
+ * Nova Cotação (passo ② e o snapshot enviado); a correção de uma cotação já
+ * enviada a HERDA do envio anterior (`withVolumeRule`). Cotação enviada antes
+ * da regra, ou sem snapshot (payload, upload), não tem a marca e não é barrada
+ * por volumes em lugar nenhum — nem na revisão da Freitas.
+ *
+ * Não é campo do formulário: fica fora de `SNAPSHOT_FIELDS` (não aparece no
+ * diff de edições) e `normalizeSnapshot` a preserva.
+ */
+export const VOLUME_RULE_FIELD = 'volumes_obrigatorios';
+
+/** O snapshot com a marca: cotação criada pela Nova Cotação. */
+export function requireVolumes(snapshot: FormSnapshot): FormSnapshot {
+  return { ...snapshot, [VOLUME_RULE_FIELD]: 'true' };
+}
+
+/** A nova versão herda a marca da versão enviada antes (correção, reenvio). */
+export function withVolumeRule(
+  snapshot: FormSnapshot,
+  previous: FormSnapshot | undefined,
+): FormSnapshot {
+  return previous?.[VOLUME_RULE_FIELD] === 'true' ? requireVolumes(snapshot) : snapshot;
+}
 
 export const HARDBLOCK_LABELS: Record<HardblockItem, string> = {
   tipo_cotacao: 'Tipo de cotação',
@@ -101,6 +139,8 @@ export const HARDBLOCK_LABELS: Record<HardblockItem, string> = {
   un_number: 'UN',
   temperatura_min: 'Temperatura mínima',
   declared_value: 'Valor da carga',
+  volumes: 'Volumes',
+  insurance_required: 'Seguro da carga',
   ncm: 'NCM',
 };
 
@@ -137,6 +177,10 @@ export function evaluateHardblocks(snapshot: FormSnapshot): HardblockReport {
     minTemperature: refrigerated,
     declaredValue: DECLARED_VALUE_INCOTERMS.includes(incoterm),
     ncm: NCM_INCOTERMS.includes(incoterm),
+    volumes:
+      one(snapshot, VOLUME_RULE_FIELD) === 'true' &&
+      !(modal === 'MARITIMO' && one(snapshot, 'tipo_embarque') === 'FCL'),
+    insurance: INSURANCE_INCOTERMS.includes(incoterm),
   };
 
   const blocks: Hardblock[] = [];
@@ -274,6 +318,23 @@ export function evaluateHardblocks(snapshot: FormSnapshot): HardblockReport {
         'Informe um valor maior que zero.',
       );
     }
+  }
+
+  // `volumes` holds the COMPLETE lines only (`completeVolumeSummaries`): a
+  // line with quantity and no weight does not count.
+  if (applies.volumes && !one(snapshot, 'volumes')) {
+    block(
+      'volumes',
+      'volumes',
+      'Complete uma linha: quantidade, tipo, medidas e peso.',
+    );
+  }
+  if (applies.insurance && !one(snapshot, 'insurance_required')) {
+    block(
+      'insurance_required',
+      'insurance_required',
+      'No CIF, informe o seguro da carga.',
+    );
   }
 
   if (!one(snapshot, 'client_reference')) {

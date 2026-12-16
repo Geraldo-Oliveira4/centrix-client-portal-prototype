@@ -57,8 +57,9 @@ import {
 } from '@/app/portal/_shared/demo/frequent-quotations';
 import { normalize as normalizeName } from '@/app/portal/_shared/history-match';
 import { QUOTATION_HELP } from '@/app/portal/_shared/quotation-help';
-import { evaluateHardblocks } from '@/app/portal/_shared/demo/quotation-hardblocks';
+import { evaluateHardblocks, requireVolumes } from '@/app/portal/_shared/demo/quotation-hardblocks';
 import {
+  cargoSnapshot,
   combinedProductLabel,
   hardblocksWithCargos,
 } from '@/app/portal/_shared/demo/quotation-cargos';
@@ -100,7 +101,7 @@ import type { PortalAgent } from '@/types/portal-agent';
 import { StepBar } from './step-bar';
 import { AgentsStep } from './agents-step';
 import { focusFirstPendingQuestion } from '@/app/cotacao/nova-cotacao/components/pending-questions';
-import { ReviewStep } from './review-step';
+import { ReviewStep, type ReviewCargo } from './review-step';
 
 /** Os documentos dos quais a Freitas LÊ os dados da cotação. */
 const PORTAL_EXPECTED_DOCUMENTS = [
@@ -135,7 +136,7 @@ const EDIT_ANCHOR: Record<Exclude<ReviewBlock, 'agentes'>, string> = {
   rota: 'modal',
   carga: 'product',
   datas: 'data_prontidao',
-  seguro: 'insurance_required',
+  particularidades: 'observations',
 };
 
 const EMPTY_DRAFT: ManualFormDraft = { values: {}, equipments: [], volumes: [] };
@@ -151,8 +152,9 @@ export function submittedSnapshot(
   exporterName: string | null,
 ): FormSnapshot {
   const cargos = draft.cargos ?? [];
-  if (cargos.length === 0) return snapshotFromDraft(draft, exporterName);
-  return snapshotFromDraft(
+  // Created here, so it carries the volume rule to the Freitas review.
+  if (cargos.length === 0) return requireVolumes(snapshotFromDraft(draft, exporterName));
+  return requireVolumes(snapshotFromDraft(
     {
       ...draft,
       values: {
@@ -165,7 +167,7 @@ export function submittedSnapshot(
       volumes: [...draft.volumes, ...cargos.flatMap((cargo) => cargo.volumes)],
     },
     exporterName,
-  );
+  ));
 }
 
 function withDeadline(draft: ManualFormDraft, deadline: string): ManualFormDraft {
@@ -263,7 +265,8 @@ export function SteppedQuotation({
   const exporterName = exporter?.name ?? null;
   const hardblocks = useCallback(
     (draft: ManualFormDraft) => {
-      const snap = snapshotFromDraft(draft, exporterName);
+      // A new quotation: the volume rule applies (only new ones carry it).
+      const snap = requireVolumes(snapshotFromDraft(draft, exporterName));
       return hardblocksWithCargos(evaluateHardblocks(snap), snap, draft.cargos ?? [], evaluateHardblocks);
     },
     [exporterName],
@@ -348,11 +351,15 @@ export function SteppedQuotation({
     base: ManualFormDraft,
     current: Partial<ManualFormValues>,
     documents: Record<string, string | string[]>,
+    documentVolumes: ManualFormDraft['volumes'] = [],
   ) => {
     const withDocuments = { ...(initialValues ?? {}), ...current, ...(documents as Partial<ManualFormValues>) };
     setFormInitial({
       ...base,
       values: applyFrequentQuotation(withDocuments, chosenCard, documents),
+      // The packing list fills cargo 1's volumes only while the client has
+      // none: rows already typed are never replaced by a re-read.
+      volumes: base.volumes.length > 0 ? base.volumes : documentVolumes,
     });
     setFormKey((key) => key + 1);
     setFormMounted(true);
@@ -360,9 +367,12 @@ export function SteppedQuotation({
     adoptCardExporter(chosenCard);
   };
 
-  const openDataStep = (values: Record<string, string | string[]>) => {
+  const openDataStep = (
+    values: Record<string, string | string[]>,
+    documentVolumes: ManualFormDraft['volumes'] = [],
+  ) => {
     const base = snapshot ?? formInitial;
-    pourIntoForm(base, formMounted ? { ...base.values, ...liveValues.current } : base.values, values);
+    pourIntoForm(base, formMounted ? { ...base.values, ...liveValues.current } : base.values, values, documentVolumes);
     const result = advance(steps, 0);
     goTo(result.state);
   };
@@ -380,7 +390,7 @@ export function SteppedQuotation({
       const result = readQuotationDocuments(uploadFiles.map((file) => file.name));
       setRead(result);
       setReading(false);
-      openDataStep(result.values);
+      openDataStep(result.values, result.volumes);
     }, 100);
   };
 
@@ -441,6 +451,24 @@ export function SteppedQuotation({
     () => (finalDraft ? submittedSnapshot(finalDraft, exporterName) : null),
     [finalDraft, exporterName],
   );
+  // Carga 1..N for the receipt: cargo 1 is the form's own fields, the extras
+  // get the shipment snapshot with their fields on top (`cargoSnapshot`, the
+  // same one the hardblocks read).
+  const reviewCargos = useMemo<ReviewCargo[]>(() => {
+    if (!finalDraft) return [];
+    const shipment = snapshotFromDraft(finalDraft, exporterName);
+    return [
+      { title: 'Carga 1', snapshot: shipment, volumes: finalDraft.volumes },
+      ...(finalDraft.cargos ?? []).map((cargo, index) => ({
+        title: `Carga ${index + 2}`,
+        snapshot: cargoSnapshot(shipment, cargo),
+        volumes: cargo.volumes,
+      })),
+    ];
+  }, [finalDraft, exporterName]);
+  const reviewIsFcl =
+    finalDraft?.values.modal === 'MARITIMO' && finalDraft?.values.tipo_embarque === 'FCL';
+
   const documents = useMemo(() => {
     const seen = new Map<string, File>();
     for (const file of [...uploadFiles, ...attachmentFiles]) seen.set(file.name, file);
@@ -471,6 +499,7 @@ export function SteppedQuotation({
         exporterId: exporter?.id ?? null,
         attachmentNames: documents.map((file) => file.name),
         deliveryAddressApplies: report.applies.deliveryAddress,
+        portalVolumes: true,
       }),
     );
     if (!result?.quotation) {
@@ -625,6 +654,7 @@ export function SteppedQuotation({
               }}
               hideDesiredDeadline
               documentValues={read?.values}
+              documentVolumes={read?.volumes}
               ignoredSuggestions={{ value: ignored, onChange: setIgnored }}
               observationSuggestions={(text, current, ignored) =>
                 suggestFromParticularities(
@@ -666,6 +696,8 @@ export function SteppedQuotation({
         {steps.current === 'revisar' && reviewSnapshot && (
           <ReviewStep
             snapshot={reviewSnapshot}
+            cargos={reviewCargos}
+            fcl={reviewIsFcl}
             agentNames={chosenAgents.map((agent) => agent.name)}
             documents={documents.map((file) => file.name)}
             submitting={submitting}

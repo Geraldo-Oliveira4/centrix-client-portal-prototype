@@ -1619,6 +1619,33 @@ carga → ③ Agentes e prazo → ④ Revisar e enviar. Com a flag desligada a t
   seguro próprio. Responder “Não” ao seguro do agente de cargas?", com "Sim,
   responder Não" (`acceptLabel`, opcional; as outras sugestões seguem com
   "Usar") e "Ignorar". No ④: "Responder “Não” (seguro próprio)?".
+- **Volumes por carga e checklist completo (16/12/2026).** Cada "Carga N" do ②
+  tem o bloco "Volumes" (`cargo-volumes-editor.tsx`): linhas com quantidade,
+  tipo (7 do catálogo), C × L × A na unidade da carga (cm ou mm, uma vez por
+  carga), peso bruto da linha e CBM calculado; total da carga embaixo e total
+  do embarque em "Do embarque inteiro". **A conta é uma só**
+  (`_shared/demo/quotation-volumes.ts`, puro e testado): o formulário, o
+  recibo, o snapshot (`volumes` = linhas COMPLETAS por extenso, `cargo` usa os
+  mesmos `lineKg`/`lineCbm`) e o payload (`volume_m3` = CBM, linhas em branco
+  fora, só com `portalVolumes`: o diálogo do analista grava peso taxado nesse
+  campo no aéreo). Com várias cargas, as observações levam "Volumes por carga"
+  e o total do embarque, que é o que o agente lê. Hardblocks novos em
+  `quotation-hardblocks.ts`: `volumes` (item de CARGA, ao menos uma linha
+  completa em LCL, aéreo, rodoviário e break bulk; no FCL o bloco aparece mas é
+  OPCIONAL, porque ali o formulário pede equipamento) e `insurance_required`
+  (só CIF, "No CIF, informe o seguro da carga."). **A regra de volumes vale só
+  para cotação NOVA**: a marca `volumes_obrigatorios` (`VOLUME_RULE_FIELD`,
+  fora de `SNAPSHOT_FIELDS`, preservada por `normalizeSnapshot`) é gravada pela
+  Nova Cotação (`requireVolumes`) e herdada pela correção (`withVolumeRule`).
+  Cotação enviada antes, ou sem snapshot, não tem a marca e não é barrada por
+  volumes nem na revisão da Freitas. A leitura simulada traz duas linhas do
+  packing list com a marca "lido do documento"; um arquivo com "cif" no nome é
+  a amostra CIF (pergunta do seguro com o aviso, seção interna "Nova Cotação"
+  do painel explica). O ④ mostra TODOS os
+  campos por grupo (Rota · Carga por carga com tabela · Datas e seguro ·
+  Agentes e prazo · Particularidades, `REVIEW_BLOCKS`), "não informado" em
+  cinza; no FCL a tabela de volumes aparece junto dos equipamentos; abaixo de `sm` a tabela vira lista. A grade do editor segue a largura
+  do bloco por container query (`.volume-editor` em `globals.css`).
 - **Agentes do ③**: os ativos de `GET /portal/agents`, divididos por
   `agent-route-history.ts` (ilustrativo, mesma semente `seededInt` da
   Inteligência, chaveada por agente + rota). A escolha vai no snapshot da
