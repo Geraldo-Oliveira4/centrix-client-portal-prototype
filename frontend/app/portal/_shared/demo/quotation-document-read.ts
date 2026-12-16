@@ -19,6 +19,13 @@
 // completas, com a marca "lido do documento" no bloco. São números fictícios e
 // redondos o bastante para quem assiste conferir o CBM de cabeça.
 
+//
+// Amostra CIF (16/12/2026): um arquivo com "cif" no nome (ex.:
+// `invoice-cif-demo.pdf`) é lido como a mesma carga num CIF — local de coleta
+// e valor da carga preenchidos (o CIF os exige), e Particularidades SEM a
+// frase do seguro próprio. Assim o passo 2 abre com a pergunta do seguro e o
+// motivo "No CIF, informe o seguro da carga.", sem sugestão pronta ao lado.
+
 import type { CreateVolumeItem } from '../../../../types/quotation.ts';
 
 /** Quanto tempo a barra de leitura leva, em milissegundos. */
@@ -50,6 +57,21 @@ const READ_VALUES: Record<string, string | string[]> = {
   observations:
     'Precisamos receber a carga até 08/01/2027. A carga não é perigosa. Temos seguro próprio, não precisa contratar.',
 };
+
+const CIF_READ_VALUES: Record<string, string | string[]> = {
+  ...READ_VALUES,
+  incoterm: 'CIF',
+  origin: 'Rua Fictícia 200, Distrito Industrial, Ningbo',
+  declared_value_currency: 'USD',
+  declared_value: '48.000,00',
+  observations:
+    'Precisamos receber a carga até 08/01/2027. A carga não é perigosa.',
+};
+
+/** A amostra CIF: um dos arquivos tem "cif" no nome. */
+export function isCifSample(fileNames: string[]): boolean {
+  return fileNames.some((name) => /cif/i.test(name));
+}
 
 const READ_VOLUMES: CreateVolumeItem[] = [
   {
@@ -83,9 +105,10 @@ const READ_VOLUMES: CreateVolumeItem[] = [
 export function readQuotationDocuments(fileNames: string[]): DocumentReadResult {
   const sources = fileNames.filter((name) => name.trim().length > 0);
   if (sources.length === 0) return { values: {}, fields: [], sources: [], volumes: [] };
+  const values = isCifSample(sources) ? CIF_READ_VALUES : READ_VALUES;
   return {
-    values: { ...READ_VALUES },
-    fields: [...Object.keys(READ_VALUES), 'volumes'],
+    values: { ...values },
+    fields: [...Object.keys(values), 'volumes'],
     sources,
     volumes: READ_VOLUMES.map((line) => ({ ...line })),
   };

@@ -57,7 +57,7 @@ import {
 } from '@/app/portal/_shared/demo/frequent-quotations';
 import { normalize as normalizeName } from '@/app/portal/_shared/history-match';
 import { QUOTATION_HELP } from '@/app/portal/_shared/quotation-help';
-import { evaluateHardblocks } from '@/app/portal/_shared/demo/quotation-hardblocks';
+import { evaluateHardblocks, requireVolumes } from '@/app/portal/_shared/demo/quotation-hardblocks';
 import {
   cargoSnapshot,
   combinedProductLabel,
@@ -152,8 +152,9 @@ export function submittedSnapshot(
   exporterName: string | null,
 ): FormSnapshot {
   const cargos = draft.cargos ?? [];
-  if (cargos.length === 0) return snapshotFromDraft(draft, exporterName);
-  return snapshotFromDraft(
+  // Created here, so it carries the volume rule to the Freitas review.
+  if (cargos.length === 0) return requireVolumes(snapshotFromDraft(draft, exporterName));
+  return requireVolumes(snapshotFromDraft(
     {
       ...draft,
       values: {
@@ -166,7 +167,7 @@ export function submittedSnapshot(
       volumes: [...draft.volumes, ...cargos.flatMap((cargo) => cargo.volumes)],
     },
     exporterName,
-  );
+  ));
 }
 
 function withDeadline(draft: ManualFormDraft, deadline: string): ManualFormDraft {
@@ -264,7 +265,8 @@ export function SteppedQuotation({
   const exporterName = exporter?.name ?? null;
   const hardblocks = useCallback(
     (draft: ManualFormDraft) => {
-      const snap = snapshotFromDraft(draft, exporterName);
+      // A new quotation: the volume rule applies (only new ones carry it).
+      const snap = requireVolumes(snapshotFromDraft(draft, exporterName));
       return hardblocksWithCargos(evaluateHardblocks(snap), snap, draft.cargos ?? [], evaluateHardblocks);
     },
     [exporterName],
@@ -464,7 +466,8 @@ export function SteppedQuotation({
       })),
     ];
   }, [finalDraft, exporterName]);
-  const reviewShowsVolumes = finalDraft ? hardblocks(finalDraft).applies.volumes : true;
+  const reviewIsFcl =
+    finalDraft?.values.modal === 'MARITIMO' && finalDraft?.values.tipo_embarque === 'FCL';
 
   const documents = useMemo(() => {
     const seen = new Map<string, File>();
@@ -694,7 +697,7 @@ export function SteppedQuotation({
           <ReviewStep
             snapshot={reviewSnapshot}
             cargos={reviewCargos}
-            showVolumes={reviewShowsVolumes}
+            fcl={reviewIsFcl}
             agentNames={chosenAgents.map((agent) => agent.name)}
             documents={documents.map((file) => file.name)}
             submitting={submitting}

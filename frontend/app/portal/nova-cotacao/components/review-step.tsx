@@ -208,7 +208,7 @@ function cargoRows(s: FormSnapshot): Row[] {
 export function ReviewStep({
   snapshot,
   cargos,
-  showVolumes,
+  fcl,
   agentNames,
   documents,
   submitting,
@@ -221,8 +221,11 @@ export function ReviewStep({
   snapshot: FormSnapshot;
   /** Carga 1..N, each with its own snapshot and volume rows. */
   cargos: ReviewCargo[];
-  /** Every shipment but FCL (the `volumes` hardblock's condition). */
-  showVolumes: boolean;
+  /**
+   * FCL: the containers are listed too, and the volumes are optional (an
+   * empty table reads "não informado", never as something missing).
+   */
+  fcl: boolean;
   /**
    * The deadline exactly as step ③ holds it (the `datetime-local` value). NOT
    * `snapshot.desired_deadline`: the snapshot keeps it as UTC without a zone
@@ -339,14 +342,13 @@ export function ReviewStep({
                   </h5>
                 )}
                 <Rows rows={cargoRows(cargo.snapshot)} />
-                {showVolumes ? (
-                  <VolumesReceipt title={cargo.title} volumes={cargo.volumes} />
-                ) : (
-                  <Rows rows={[fieldRow(snapshot, 'cargo', 'Equipamentos')]} />
-                )}
+                <VolumesReceipt title={cargo.title} volumes={cargo.volumes} />
               </section>
             ))}
-            {several && showVolumes && (
+            {fcl && (
+              <Rows rows={[fieldRow(snapshot, 'cargo', 'Equipamentos')]} />
+            )}
+            {several && (
               <p className="rounded-lg bg-muted/40 px-4 py-3 text-base text-foreground">
                 <span className="text-foreground/75">
                   Total do embarque ({cargos.length} cargas):{' '}

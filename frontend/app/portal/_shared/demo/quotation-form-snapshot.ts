@@ -486,6 +486,10 @@ export function normalizeSnapshot(raw: unknown): FormSnapshot | null {
   if (raw == null || typeof raw !== 'object' || Array.isArray(raw)) return null;
   const source = raw as Record<string, unknown>;
   const out: FormSnapshot = {};
+  // Meta field, not a form field: "born under the volume rule" (see
+  // `VOLUME_RULE_FIELD` in quotation-hardblocks.ts). Same key, kept literal
+  // here to avoid a circular import.
+  if (source.volumes_obrigatorios === 'true') out.volumes_obrigatorios = 'true';
   for (const field of SNAPSHOT_FIELDS) {
     const value = source[field];
     if (typeof value === 'string') out[field] = value;

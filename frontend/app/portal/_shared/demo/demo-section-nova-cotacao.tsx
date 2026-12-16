@@ -40,6 +40,11 @@ export function NovaCotacaoSection() {
         />
       </div>
       <p className="portal-small text-portal-neutral">
+        Amostra CIF: no passo 1, envie um arquivo com “cif” no nome (ex.:
+        invoice-cif-demo.pdf). A leitura vem em CIF e o passo 2 pede o seguro,
+        com o aviso “No CIF, informe o seguro da carga.”
+      </p>
+      <p className="portal-small text-portal-neutral">
         Abrir:{' '}
         <Link
           className="text-brand-indigo underline underline-offset-2"

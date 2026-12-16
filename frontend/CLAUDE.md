@@ -1631,14 +1631,20 @@ carga → ③ Agentes e prazo → ④ Revisar e enviar. Com a flag desligada a t
   campo no aéreo). Com várias cargas, as observações levam "Volumes por carga"
   e o total do embarque, que é o que o agente lê. Hardblocks novos em
   `quotation-hardblocks.ts`: `volumes` (item de CARGA, ao menos uma linha
-  completa; não vale no FCL, que pede equipamento) e `insurance_required`
-  (só CIF, "No CIF, informe o seguro da carga."). Cotação enviada antes, sem
-  volumes no snapshot nem no payload, passa a acusar `volumes` na revisão da
-  Freitas — é a regra de "o que não veio bloqueia". A leitura simulada traz duas
-  linhas do packing list com a marca "lido do documento". O ④ mostra TODOS os
+  completa em LCL, aéreo, rodoviário e break bulk; no FCL o bloco aparece mas é
+  OPCIONAL, porque ali o formulário pede equipamento) e `insurance_required`
+  (só CIF, "No CIF, informe o seguro da carga."). **A regra de volumes vale só
+  para cotação NOVA**: a marca `volumes_obrigatorios` (`VOLUME_RULE_FIELD`,
+  fora de `SNAPSHOT_FIELDS`, preservada por `normalizeSnapshot`) é gravada pela
+  Nova Cotação (`requireVolumes`) e herdada pela correção (`withVolumeRule`).
+  Cotação enviada antes, ou sem snapshot, não tem a marca e não é barrada por
+  volumes nem na revisão da Freitas. A leitura simulada traz duas linhas do
+  packing list com a marca "lido do documento"; um arquivo com "cif" no nome é
+  a amostra CIF (pergunta do seguro com o aviso, seção interna "Nova Cotação"
+  do painel explica). O ④ mostra TODOS os
   campos por grupo (Rota · Carga por carga com tabela · Datas e seguro ·
   Agentes e prazo · Particularidades, `REVIEW_BLOCKS`), "não informado" em
-  cinza; abaixo de `sm` a tabela vira lista. A grade do editor segue a largura
+  cinza; no FCL a tabela de volumes aparece junto dos equipamentos; abaixo de `sm` a tabela vira lista. A grade do editor segue a largura
   do bloco por container query (`.volume-editor` em `globals.css`).
 - **Agentes do ③**: os ativos de `GET /portal/agents`, divididos por
   `agent-route-history.ts` (ilustrativo, mesma semente `seededInt` da

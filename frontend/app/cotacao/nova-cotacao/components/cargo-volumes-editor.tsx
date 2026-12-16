@@ -71,6 +71,7 @@ export function CargoVolumesEditor({
   volumes,
   onChange,
   read,
+  optional,
   disabled,
 }: {
   /** The hardblock field: `volumes` (carga 1) or `carga2_volumes` ... */
@@ -81,6 +82,8 @@ export function CargoVolumesEditor({
   onChange: (volumes: CreateVolumeItem[]) => void;
   /** The rows are still exactly what the document reading put there. */
   read?: boolean;
+  /** FCL: shown, not required (the containers carry weight and size there). */
+  optional?: boolean;
   disabled?: boolean;
 }) {
   const unit = cargoDimensionUnit(volumes);
@@ -122,6 +125,11 @@ export function CargoVolumesEditor({
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
         <h4 className="flex items-center gap-1.5 text-base font-semibold text-foreground">
           Volumes
+          {optional && (
+            <span className="text-[13px] font-normal text-portal-neutral">
+              (opcional no FCL)
+            </span>
+          )}
           {read && (
             <span
               title="Lido do documento"

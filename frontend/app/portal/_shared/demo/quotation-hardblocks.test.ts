@@ -1,9 +1,13 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import type { FormSnapshot } from './quotation-form-snapshot.ts';
+import { normalizeSnapshot, type FormSnapshot } from './quotation-form-snapshot.ts';
+import { readQuotationDocuments } from './quotation-document-read.ts';
 import {
+  VOLUME_RULE_FIELD,
   evaluateHardblocks,
+  requireVolumes,
+  withVolumeRule,
   hardblockCountLabel,
   parseAmount,
   quotationHardblocks,
@@ -27,6 +31,8 @@ function complete(patch: FormSnapshot = {}): FormSnapshot {
     carga_tombavel: 'false',
     carga_refrigerada: 'false',
     volumes: ['4 Pallet · 120 × 100 × 110 cm · 1.520 kg · 5,280 m³'],
+    // Created by the Nova Cotação: the volume rule applies.
+    volumes_obrigatorios: 'true',
     client_reference: 'PO-DEMO-0001',
     ...patch,
   };
@@ -40,7 +46,7 @@ test('uma cotação completa não tem hardblock', () => {
 });
 
 test('formulário vazio: os dez itens "sempre" bloqueiam, na ordem da tela', () => {
-  assert.deepEqual(items({}), [
+  assert.deepEqual(items(requireVolumes({})), [
     'tipo_cotacao',
     'service_type',
     'modal',
@@ -270,11 +276,61 @@ test('seguro: obrigatório SÓ no CIF, com o motivo do CIF', () => {
   }
 });
 
-test('volumes: ao menos uma linha completa, exceto no FCL (que pede equipamento)', () => {
+test('volumes: ao menos uma linha completa em cotação nova (LCL e aéreo)', () => {
   const none = evaluateHardblocks(complete({ volumes: [] }));
   assert.deepEqual(none.blocks.map((b) => [b.item, b.field]), [['volumes', 'volumes']]);
   assert.match(none.blocks[0].reason, /quantidade, tipo, medidas e peso/);
   assert.deepEqual(items(complete({ volumes: [], tipo_embarque: 'FCL' })), []);
   assert.deepEqual(items(complete({ volumes: [], tipo_embarque: 'LCL' })), ['volumes']);
   assert.deepEqual(items(complete({ volumes: [], modal: 'AEREO', porto_destino: [], aeroporto_destino: ['GRU'] })), ['volumes']);
+});
+
+test('FCL: volumes opcionais, mesmo em cotação nova e com cargas sem linha', () => {
+  const fcl = evaluateHardblocks(complete({ volumes: [], tipo_embarque: 'FCL' }));
+  assert.equal(fcl.applies.volumes, false);
+  assert.deepEqual(fcl.blocks, []);
+  // Preencher é aceito, e não muda nada.
+  assert.deepEqual(items(complete({ tipo_embarque: 'FCL' })), []);
+  // LCL e aéreo seguem obrigatórios.
+  assert.equal(evaluateHardblocks(complete({ volumes: [], tipo_embarque: 'LCL' })).applies.volumes, true);
+});
+
+test('cotação antiga sem volumes não é barrada na revisão da Freitas', () => {
+  // Snapshot enviado antes da regra: sem volumes e sem a marca.
+  const { [VOLUME_RULE_FIELD]: _rule, volumes: _volumes, ...old } = complete();
+  assert.deepEqual(quotationHardblocks(old, { modal: 'MARITIMO', incoterm: 'FCA' }).blocks, []);
+  // O mesmo snapshot depois de guardado e relido (normalizeSnapshot).
+  assert.deepEqual(quotationHardblocks(normalizeSnapshot(old)!, {}).blocks, []);
+  // Sem snapshot nenhum (payload): volumes nunca entra na lista.
+  const fromPayload = quotationHardblocks(undefined, { modal: 'MARITIMO', tipo_embarque: 'LCL', incoterm: 'FOB', volumes: [] });
+  assert.ok(!fromPayload.blocks.some((b) => b.item === 'volumes'));
+  // Cotação NOVA enviada sem linha completa continua barrada.
+  const fresh = normalizeSnapshot(complete({ volumes: [] }))!;
+  assert.deepEqual(quotationHardblocks(fresh, {}).blocks.map((b) => b.item), ['volumes']);
+});
+
+test('a correção herda a regra do envio anterior, e só dele', () => {
+  const edited = complete({ volumes: [] });
+  const { [VOLUME_RULE_FIELD]: _r, ...editedPlain } = edited;
+  // Enviada nova: a correção sem volumes é barrada.
+  assert.deepEqual(items(withVolumeRule(editedPlain, complete())), ['volumes']);
+  // Enviada antes da regra: a correção passa.
+  const { [VOLUME_RULE_FIELD]: _o, ...oldSent } = complete();
+  assert.deepEqual(items(withVolumeRule(editedPlain, oldSent)), []);
+  assert.deepEqual(items(withVolumeRule(editedPlain, undefined)), []);
+});
+
+test('amostra de demonstração CIF: lê o CIF e pede o seguro, com o motivo do CIF', () => {
+  const read = readQuotationDocuments(['invoice-cif-demo.pdf']);
+  assert.equal(read.values.incoterm, 'CIF');
+  assert.doesNotMatch(String(read.values.observations), /seguro/i);
+  const sample = requireVolumes({
+    ...complete(),
+    ...(read.values as FormSnapshot),
+    insurance_required: '',
+  });
+  const insurance = evaluateHardblocks(sample).blocks.find((b) => b.item === 'insurance_required');
+  assert.equal(insurance?.reason, 'No CIF, informe o seguro da carga.');
+  // O arquivo de sempre continua FOB.
+  assert.equal(readQuotationDocuments(['invoice.pdf']).values.incoterm, 'FOB');
 });

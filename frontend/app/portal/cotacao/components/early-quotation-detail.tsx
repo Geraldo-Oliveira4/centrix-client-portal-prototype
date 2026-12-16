@@ -44,6 +44,7 @@ import {
 import {
   evaluateHardblocks,
   hardblockCountLabel,
+  withVolumeRule,
 } from '../../_shared/demo/quotation-hardblocks';
 import {
   draftPatchFromSnapshot,
@@ -205,7 +206,10 @@ export function EarlyQuotationDetail({
   const sendToFreitas = (patch?: Partial<Quote>) => {
     const next = patch ? apply(patch) : saved;
     const draft = next.quote.manualDraft;
-    const form = draft ? snapshotFromDraft(draft, next.quote.supplier) : null;
+    // Already sent: the volume rule only if the earlier submission had it.
+    const form = draft
+      ? withVolumeRule(snapshotFromDraft(draft, next.quote.supplier), overlay?.submittedForm)
+      : null;
     // Na V2 o portao e a lista do Orsi, a mesma que desabilita o botao. O
     // `requestIssue` do fluxo antigo pedia coisas que ela nao pede (prazo de
     // resposta futuro, peso e volume) e travaria a correcao por outro motivo.
@@ -475,7 +479,9 @@ export function EarlyQuotationDetail({
             hardblocks={
               v2
                 ? (draft, supplier) =>
-                    evaluateHardblocks(snapshotFromDraft(draft, supplier))
+                    evaluateHardblocks(
+                      withVolumeRule(snapshotFromDraft(draft, supplier), overlay?.submittedForm),
+                    )
                 : undefined
             }
             onSave={(patch) => {

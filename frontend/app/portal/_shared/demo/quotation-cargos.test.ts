@@ -33,6 +33,8 @@ function complete(patch: FormSnapshot = {}): FormSnapshot {
     carga_tombavel: 'false',
     carga_refrigerada: 'false',
     volumes: ['4 Pallet · 120 × 100 × 110 cm · 1.520 kg · 5,280 m³'],
+    // Created by the Nova Cotação: the volume rule applies.
+    volumes_obrigatorios: 'true',
     client_reference: 'PO-DEMO-0001',
     ...patch,
   };

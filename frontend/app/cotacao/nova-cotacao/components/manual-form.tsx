@@ -584,10 +584,10 @@ export function ManualForm({ clientId, onQuotationCreated, disabled, clientDna, 
     service_type: watchServiceType,
   });
 
-  // Portal (multiCargo): the volume rows show for every shipment but FCL —
-  // the same condition as the `volumes` hardblock, so a required block is
-  // never hidden (the analyst's `showVolumeSection` waits for the modal).
-  const showPortalVolumes = !isFCL;
+  // Portal (multiCargo): the volume rows show for EVERY shipment, from the
+  // start (the analyst's `showVolumeSection` waits for the modal). In FCL they
+  // are optional — the `volumes` hardblock skips FCL, which asks equipments.
+  const showPortalVolumes = true;
 
   // Track which client's DNA has already been applied so that clearing a field
   // and triggering a re-render (or a component remount) does not re-populate it.
@@ -1805,6 +1805,7 @@ export function ManualForm({ clientId, onQuotationCreated, disabled, clientDna, 
                       <CargoVolumesEditor
                         field="volumes"
                         cargoTitle="Carga 1"
+                        optional={isFCL}
                         volumes={volumes}
                         onChange={setVolumes}
                         read={!!documentVolumes?.length && JSON.stringify(volumes) === JSON.stringify(documentVolumes)}
@@ -1823,6 +1824,7 @@ export function ManualForm({ clientId, onQuotationCreated, disabled, clientDna, 
                       hardblockMode={!!report}
                       showNcm={report?.applies.ncm ?? false}
                       showVolumes={showPortalVolumes}
+                      volumesOptional={isFCL}
                       onVolumesChange={(next) => updateCargo(cargo.id, { volumes: next })}
                       disabled={disabled}
                     />

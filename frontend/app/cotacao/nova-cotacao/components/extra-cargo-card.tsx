@@ -41,6 +41,7 @@ export function ExtraCargoCard({
   showNcm,
   showVolumes,
   onVolumesChange,
+  volumesOptional,
   disabled,
 }: {
   /** 2..N — a carga 1 é o próprio formulário. */
@@ -51,9 +52,11 @@ export function ExtraCargoCard({
   /** Cotação V2: Sim/Não explícito para carga perigosa, NCM condicional. */
   hardblockMode: boolean;
   showNcm: boolean;
-  /** Every shipment but FCL, the same condition as the `volumes` hardblock. */
+  /** The portal shows the volume rows for every shipment (optional in FCL). */
   showVolumes: boolean;
   onVolumesChange: (volumes: CreateVolumeItem[]) => void;
+  /** FCL: shown, but not required. */
+  volumesOptional?: boolean;
   disabled?: boolean;
 }) {
   const id = (field: string) => fieldAnchor(cargoField(number, field));
@@ -285,6 +288,7 @@ export function ExtraCargoCard({
         <CargoVolumesEditor
           field={cargoField(number, 'volumes')}
           cargoTitle={title}
+          optional={volumesOptional}
           volumes={cargo.volumes}
           onChange={onVolumesChange}
           disabled={disabled}
