@@ -34,8 +34,8 @@
 //   - envio da cotação ao cliente: RFQ + horas CORRIDAS pelo hash da
 //     referência (~70% dentro de 24h, o resto até 4 dias), sempre antes do
 //     fechamento/desfecho e nunca hoje nem no futuro;
-//   - agente homologado: pela lista `HOMOLOGATED_AGENTS` (os agentes do portal
-//     são todos homologados; seis da carteira gerada, não);
+//   - agente homologado: pela lista única `lib/demo-freight-agents.ts` (quatro
+//     de doze agentes, ~1/3; os três do portal estão entre eles — 18/12/2026);
 //   - motivo de não fechamento: um dos `PANEL_LOSS_REASONS`, pelo hash (uma
 //     parte fica sem motivo registrado, de propósito). Nas cotações offline,
 //     o `decline_reason` que o cliente escolheu no portal, traduzido.
@@ -43,7 +43,7 @@
 // Calibração para a assertividade sobre RFQ enviada (D036, 14/12/2026): na
 // carteira gerada, 80% das cotações com RFQ enviada fecham (`OUTCOME`), os
 // pedidos se espalham por fatias do mês (sem semanas de 3 ou 30 RFQs), o
-// fechamento cai sempre em dia útil e os agentes não homologados pesam menos.
+// fechamento cai sempre em dia útil e os agentes homologados pesam mais.
 // Resultado: um mês inteiro fica perto de 70% a 90% e uma semana pode passar um
 // pouco de 100% (fechamentos e RFQs contam cada um pela própria data). Isso
 // mudou os números da carteira gerada; as cotações offline seguem intactas.
@@ -65,6 +65,7 @@ import {
   buildOfflineFixtures,
   OFFLINE_CLIENT,
 } from '../../../../lib/offline/fixtures.ts';
+import { isHomologatedAgent } from '../../../../lib/demo-freight-agents.ts';
 import { addBusinessHours, addMonths, brtDay } from './panel-metrics.ts';
 
 const HOUR_MS = 3_600_000;
@@ -161,18 +162,12 @@ function generatedSource(client: string, reference: string): PanelSource {
 // Homologação, envio ao cliente e motivos de não fechamento
 // ---------------------------------------------------------------------------
 
-/** Agentes NÃO homologados pela Freitas (fictícios). Todo o resto é homologado. */
-export const NON_HOMOLOGATED_AGENTS = new Set([
-  'Eta Forwarding',
-  'Theta Freight',
-  'Iota Cargo',
-  'Kappa Logistics',
-  'Lambda Freight',
-  'Sigma Cargo',
-]);
-
+/**
+ * Homologação do agente vencedor: a lista única de agentes de demonstração
+ * (`lib/demo-freight-agents.ts`, ~1/3 homologados), a mesma do Kanban.
+ */
 export function isHomologated(agent: string): boolean {
-  return !NON_HOMOLOGATED_AGENTS.has(agent);
+  return isHomologatedAgent(agent);
 }
 
 /** Motivos de não fechamento (fictícios, no padrão dos selecionáveis no sistema). */

@@ -15,11 +15,16 @@ import { ReadyToSendBadge } from './ready-to-send-badge';
 import { GuardRailControl } from './guard-rail-control';
 import type { QuotationState } from '@/types/quotation';
 import { MODAL_DISPLAY } from '@/types/quotation';
+import type { ClosedWinner } from '../lib/closing-filters';
 
 interface KanbanCardProps {
   card: KanbanCardType;
   columnKey: KanbanColumnKey;
   onTransition: (cardId: string, targetState: QuotationState) => void;
+  /** Agente da proposta fechada (só FECHADA com vencedor cadastrado). */
+  winner?: ClosedWinner | null;
+  /** Modo demonstração: sem detalhe (depende do backend) e sem transição. */
+  demo?: boolean;
 }
 
 const URGENCY_CONFIG: Record<string, { label: string; className: string }> = {
@@ -38,7 +43,7 @@ const URGENCY_CONFIG: Record<string, { label: string; className: string }> = {
   },
 };
 
-export function KanbanCard({ card, columnKey, onTransition }: KanbanCardProps) {
+export function KanbanCard({ card, columnKey, onTransition, winner = null, demo = false }: KanbanCardProps) {
   const router = useRouter();
 
   const modalInfo = card.modal ? MODAL_DISPLAY[card.modal] : null;
@@ -48,6 +53,7 @@ export function KanbanCard({ card, columnKey, onTransition }: KanbanCardProps) {
   const showProposalCount = columnKey === 'PARA_ANALISE' && (card.proposal_count ?? 0) > 0;
 
   const handleClick = () => {
+    if (demo) return;
     router.push(`/cotacao/${card.id}`);
   };
 
@@ -62,9 +68,10 @@ export function KanbanCard({ card, columnKey, onTransition }: KanbanCardProps) {
           handleClick();
         }
       }}
-      aria-label={`Cotação ${card.reference}${card.client?.name ? ` — ${card.client.name}` : ''} — Ver detalhes`}
+      aria-label={`Cotação ${card.reference}${card.client?.name ? ` — ${card.client.name}` : ''}${demo ? '' : ' — Ver detalhes'}`}
       className={cn(
-        'rounded-lg border bg-card p-3 shadow-sm transition-shadow cursor-pointer',
+        'rounded-lg border bg-card p-3 shadow-sm transition-shadow',
+        demo ? 'cursor-default' : 'cursor-pointer',
         'hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1',
         showReadyToSend && 'border-green-500 border-2',
         card.guard_rail_active && 'border-amber-500 border-2',
@@ -77,10 +84,12 @@ export function KanbanCard({ card, columnKey, onTransition }: KanbanCardProps) {
         <span className="text-xs font-semibold text-foreground truncate min-w-0 flex-1">
           {card.reference}
         </span>
-        <CardContextMenu
-          state={card.state}
-          onTransition={(target) => onTransition(card.id, target)}
-        />
+        {!demo && (
+          <CardContextMenu
+            state={card.state}
+            onTransition={(target) => onTransition(card.id, target)}
+          />
+        )}
       </div>
 
       {/* Badges row */}
@@ -182,7 +191,7 @@ export function KanbanCard({ card, columnKey, onTransition }: KanbanCardProps) {
       })()}
 
       {/* Context info per column */}
-      <ColumnContext card={card} columnKey={columnKey} />
+      <ColumnContext card={card} columnKey={columnKey} winner={winner} />
 
       {/* Proposal count badge for PARA_ANALISE column */}
       {showProposalCount && (
@@ -247,9 +256,11 @@ function DaysCounter({ createdAt, columnKey }: { createdAt: string; columnKey: K
 function ColumnContext({
   card,
   columnKey,
+  winner,
 }: {
   card: KanbanCardType;
   columnKey: KanbanColumnKey;
+  winner: ClosedWinner | null;
 }) {
   switch (columnKey) {
     case 'COTANDO': {
@@ -348,6 +359,16 @@ function ColumnContext({
               ? formatCurrencyCode(card.quoted_value_usd, 'USD')
               : 'Fechada'}
           </p>
+          {winner && (
+            <p className="flex min-w-0 items-center gap-1 text-[11px] text-muted-foreground">
+              <span className="truncate">Agente: {winner.name}</span>
+              {winner.homologated && (
+                <span className="shrink-0 rounded border border-brand-indigo/30 bg-brand-indigo-100 px-1.5 py-px text-[10px] font-medium text-brand-indigo">
+                  Homologado
+                </span>
+              )}
+            </p>
+          )}
           {closedDate && (
             <p className="text-[11px] text-muted-foreground">
               Fechada em {closedDate}

@@ -1,6 +1,6 @@
 'use client';
 
-import { Search, Eye, EyeOff, RefreshCw } from 'lucide-react';
+import { Search, Eye, EyeOff, RefreshCw, X } from 'lucide-react';
 import { formatDistanceToNow } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
 import { Input } from '@/components/ui/input';
@@ -13,11 +13,17 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { cn } from '@/lib/utils';
-import { useFreightAgents } from '@/hooks/use-freight-agents';
+import type { FreightAgent } from '@/types/freight-agent';
 import { useDebouncedFilter } from '@/hooks/use-debounced-filter';
 import { DateRangeFilter } from './date-range-filter';
 import {
+  hasHomologationData,
+  HOMOLOGADO_FILTER_OPTIONS,
+  type HomologadoFilter,
+} from '../lib/closing-filters';
+import {
   FILTER_CHIPS,
+  hasActiveKanbanFilters,
   MODAL_FILTER_OPTIONS,
   SORT_OPTIONS,
   TIPO_EMBARQUE_FILTER_OPTIONS,
@@ -35,20 +41,25 @@ interface RefreshBarProps {
 
 interface KanbanFiltersProps {
   filters: KanbanFilterState;
+  /** Cadastro de agentes (API, ou os de demonstração no modo demonstração). */
+  agents: FreightAgent[] | undefined;
   onFilterChange: <K extends keyof KanbanFilterState>(key: K, value: KanbanFilterState[K]) => void;
   onModalFilterChange: (v: ModalFilter) => void;
   onToggleChip: (chip: FilterChip) => void;
+  onClearFilters: () => void;
   refresh: RefreshBarProps;
 }
 
 export function KanbanFilters({
   filters,
+  agents,
   onFilterChange,
   onModalFilterChange,
   onToggleChip,
+  onClearFilters,
   refresh,
 }: KanbanFiltersProps) {
-  const { agents } = useFreightAgents();
+  const showHomologado = hasHomologationData(agents);
 
   const [searchInput, setSearchInput] = useDebouncedFilter(filters.search, (v) => onFilterChange('search', v));
   const [produtoInput, setProdutoInput] = useDebouncedFilter(filters.produtoFilter, (v) => onFilterChange('produtoFilter', v));
@@ -150,6 +161,15 @@ export function KanbanFilters({
             onFilterChange('periodoFim', to);
           }}
         />
+        <DateRangeFilter
+          label="Fechamento"
+          from={filters.fechamentoInicio}
+          to={filters.fechamentoFim}
+          onChange={(from, to) => {
+            onFilterChange('fechamentoInicio', from);
+            onFilterChange('fechamentoFim', to);
+          }}
+        />
         <Select value={filters.agenteFilter || 'TODOS'} onValueChange={(v) => onFilterChange('agenteFilter', v === 'TODOS' ? '' : v)}>
           <SelectTrigger className="w-52">
             <SelectValue placeholder="Agente de carga" />
@@ -163,6 +183,29 @@ export function KanbanFilters({
             ))}
           </SelectContent>
         </Select>
+        {/* Só quando algum agente carregado traz a homologação (hoje, os de
+            demonstração): sem o dado, Sim/Não esvaziariam o quadro. */}
+        {showHomologado && (
+          <Select
+            value={filters.homologadoFilter}
+            onValueChange={(v) =>
+              onFilterChange('homologadoFilter', v as HomologadoFilter)
+            }
+          >
+            <SelectTrigger className="w-52" aria-label="Agente homologado">
+              <SelectValue placeholder="Agente homologado" />
+            </SelectTrigger>
+            <SelectContent>
+              {HOMOLOGADO_FILTER_OPTIONS.map((opt) => (
+                <SelectItem key={opt.value} value={opt.value}>
+                  {opt.value === 'TODOS'
+                    ? 'Homologado: todos'
+                    : `Homologado: ${opt.label}`}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        )}
         <Select value={filters.modalFilter} onValueChange={(v) => onModalFilterChange(v as ModalFilter)}>
           <SelectTrigger className="w-44">
             <SelectValue placeholder="Modal" />
@@ -230,6 +273,18 @@ export function KanbanFilters({
             ))}
           </SelectContent>
         </Select>
+
+        {hasActiveKanbanFilters(filters) && (
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={onClearFilters}
+            className="text-xs gap-1.5"
+          >
+            <X className="h-3.5 w-3.5" />
+            Limpar filtros
+          </Button>
+        )}
 
         <Button
           variant="ghost"

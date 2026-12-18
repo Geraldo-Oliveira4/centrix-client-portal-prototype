@@ -3,7 +3,8 @@
 // O protótipo publicado não tem backend de pé, e a área do analista exige
 // sessão. Para o link do Painel da Cotação abrir direto, sem login, a sessão
 // FICTÍCIA é criada em silêncio pelo portão de `app/context/auth/auth-context.tsx`
-// — só em `/cotacao/painel` (`isDemoGatePath`) e só com o modo offline ativo
+// — só em `/cotacao/painel` e `/cotacao/kanban` (`isDemoGatePath`; o Kanban
+// entrou em 18/12/2026, com dados de demonstração próprios) e só com o modo offline ativo
 // (`lib/offline/offline-store.ts`). Com o backend de pé, login normal.
 //
 // O que ela não dá, de propósito:
@@ -27,8 +28,8 @@ export const DEMO_SESSION_MS = 8 * 60 * 60 * 1000;
  * backend que não existe e mandaria para o /login; o portão troca por uma nova.
  */
 export const DEMO_MIN_REMAINING_MS = 10 * 60 * 1000;
-/** As rotas que abrem direto no modo demonstração. Só o painel. */
-export const DEMO_GATE_PATHS = ['/cotacao/painel'];
+/** As rotas que abrem direto no modo demonstração: o Painel e o Kanban. */
+export const DEMO_GATE_PATHS = ['/cotacao/painel', '/cotacao/kanban'];
 
 export function buildDemoSession(nowMs: number): UserSession {
   return {
@@ -49,7 +50,7 @@ export function isDemoSession(
   return session?.refreshToken === DEMO_REFRESH_TOKEN;
 }
 
-/** `/cotacao/painel` (com ou sem barra final). Nenhuma outra tela. */
+/** `/cotacao/painel` ou `/cotacao/kanban` (com ou sem barra final). */
 export function isDemoGatePath(pathname: string | null | undefined): boolean {
   if (!pathname) return false;
   const clean = pathname.replace(/\/+$/, '') || '/';

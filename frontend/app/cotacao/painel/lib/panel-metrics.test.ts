@@ -12,7 +12,12 @@ import {
   filterChips,
   filterOptions,
   goalApplies,
+  homologatedShare,
+  homologatedShareApplies,
+  homologationKnown,
+  HOMOLOGATION_MISSING_NOTE,
   isPanelEmpty,
+  setHomologatedFilter,
   isRankingActive,
   removeFilterValue,
   toggleFilterValue,
@@ -344,10 +349,15 @@ test('assertividade: fechadas no período ÷ com RFQ enviada no período (D036)'
     rateAll: 0.5,
     rateHomologated: 2 / 6,
   });
-  assert.deepEqual(assertivenessView(r, 'todos'), { closed: 3, rate: 0.5 });
+  assert.deepEqual(assertivenessView(r, 'todos'), {
+    closed: 3,
+    rate: 0.5,
+    missingHomologation: false,
+  });
   assert.deepEqual(assertivenessView(r, 'homologados'), {
     closed: 2,
     rate: 2 / 6,
+    missingHomologation: false,
   });
   assert.equal(formatRate(r.rateHomologated), '33%');
 });
@@ -808,6 +818,7 @@ test('limpar filtros zera todas as dimensões, inclusive país', () => {
     clients: ['Têxtil Modelo'],
     modals: ['AEREO'],
     agents: ['Alpha Cargo'],
+    homologated: ['SIM'],
     analysts: ['Ana Exemplo'],
     sources: ['PORTAL'],
     countries: ['China'],
@@ -816,7 +827,7 @@ test('limpar filtros zera todas as dimensões, inclusive país', () => {
   assert.deepEqual(cleared, EMPTY_FILTERS);
   assert.equal(activeFilterCount(cleared), 0);
   assert.equal(applyFilters(filterRows(), cleared).length, 4);
-  assert.equal(activeFilterCount(f), 6);
+  assert.equal(activeFilterCount(f), 7);
 });
 
 test('opções dos seletores: alfabéticas; modal e origem em ordem fixa; escolhido sem dado fica', () => {
@@ -912,4 +923,163 @@ test('período com só um envio ao cliente ou só um desfecho não é vazio', ()
       period,
     ),
   );
+});
+
+// --- Agente homologado e base de data das fechadas (18/12/2026) -----------------
+
+function homologRows(): PanelQuotation[] {
+  return [
+    q({ winnerAgent: 'Alpha Cargo', winnerHomologated: true }),
+    q({ winnerAgent: 'Gamma Logistics', winnerHomologated: true }),
+    q({ winnerAgent: 'Theta Freight', winnerHomologated: false }),
+    q({
+      state: 'ENVIADA_CLIENTE',
+      closedAt: null,
+      winnerAgent: null,
+      winnerHomologated: null,
+    }),
+  ];
+}
+
+test('filtro "Agente homologado": Sim e Não olham o vencedor; sem vencedor não casa', () => {
+  const rows = homologRows();
+  const sim = setHomologatedFilter(EMPTY_FILTERS, 'SIM');
+  assert.deepEqual(
+    applyFilters(rows, sim).map((r) => r.winnerAgent),
+    ['Alpha Cargo', 'Gamma Logistics'],
+  );
+  const nao = setHomologatedFilter(EMPTY_FILTERS, 'NAO');
+  assert.deepEqual(
+    applyFilters(rows, nao).map((r) => r.winnerAgent),
+    ['Theta Freight'],
+  );
+  assert.equal(
+    applyFilters(rows, setHomologatedFilter(sim, null)).length,
+    4,
+    'Todos',
+  );
+});
+
+test('filtro "Agente homologado": escolha única, vira chip, combina com os outros e sai no limpar', () => {
+  let f = toggleFilterValue(EMPTY_FILTERS, 'homologated', 'SIM');
+  f = toggleFilterValue(f, 'homologated', 'NAO');
+  assert.deepEqual(f.homologated, ['NAO'], 'troca, não acumula');
+  assert.deepEqual(toggleFilterValue(f, 'homologated', 'NAO').homologated, []);
+  assert.deepEqual(
+    filterChips(f).map((c) => c.label),
+    ['Agente homologado: Não'],
+  );
+  const combined = {
+    ...setHomologatedFilter(EMPTY_FILTERS, 'SIM'),
+    agents: ['Theta Freight'],
+  };
+  assert.equal(
+    applyFilters(homologRows(), combined).length,
+    0,
+    'E entre dimensões',
+  );
+  assert.deepEqual(
+    filterOptions(homologRows(), 'homologated').map((o) => o.label),
+    ['Sim', 'Não'],
+  );
+  assert.equal(assertivenessApplies(f), false);
+  assert.equal(homologatedShareApplies(f), false);
+  assert.equal(goalApplies(f), false);
+  assert.deepEqual(clearFilters().homologated, []);
+});
+
+test('% fechado com homologados: homologadas ÷ fechadas; sem fechadas, null', () => {
+  const closed = closedInPeriod(homologRows(), NOV);
+  assert.deepEqual(homologatedShare(closed), {
+    closed: 3,
+    homologated: 2,
+    rate: 2 / 3,
+    known: true,
+  });
+  assert.equal(formatRate(homologatedShare(closed).rate), '67%');
+  assert.deepEqual(homologatedShare([]), {
+    closed: 0,
+    homologated: 0,
+    rate: null,
+    known: true,
+  });
+  assert.equal(homologatedShareApplies(EMPTY_FILTERS), true);
+});
+
+test('base de data: fechamento é o padrão; abertura posiciona a fechada pelo pedido', () => {
+  const rows = [
+    // pedida em outubro, fechada em novembro
+    q({
+      requestedAt: '2026-10-20T12:00:00.000Z',
+      rfqSentAt: '2026-10-20T15:00:00.000Z',
+      closedAt: '2026-11-05T12:00:00.000Z',
+    }),
+    // pedida e fechada em novembro
+    q({ closedAt: '2026-11-10T12:00:00.000Z' }),
+    // pedida em novembro, ainda aberta: não é fechada em nenhuma base
+    q({
+      state: 'COTANDO',
+      closedAt: null,
+      winnerAgent: null,
+      winnerHomologated: null,
+    }),
+  ];
+  const OCT = { from: '2026-10-01', to: '2026-10-31' };
+  assert.equal(closedInPeriod(rows, NOV).length, 2);
+  assert.equal(closedInPeriod(rows, NOV, 'fechamento').length, 2);
+  assert.equal(closedInPeriod(rows, NOV, 'abertura').length, 1);
+  assert.equal(closedInPeriod(rows, OCT, 'abertura').length, 1);
+  assert.equal(closedInPeriod(rows, OCT).length, 0);
+  // O numerador da assertividade segue a base; o denominador (RFQ), a data da RFQ.
+  const a = assertiveness(rows, OCT, 'abertura');
+  assert.equal(a.closedAll, 1);
+  assert.equal(a.rfqSent, 1);
+  const bars = monthlyClosed(
+    rows,
+    { from: '2026-01-01', to: '2026-12-31' },
+    {},
+    '2026-12-10',
+    'abertura',
+  );
+  assert.equal(bars.find((b) => b.key === '2026-10')!.count, 1);
+  assert.equal(bars.find((b) => b.key === '2026-11')!.count, 1);
+});
+
+test('filtro homologado só aparece quando os dados carregados trazem a homologação', () => {
+  assert.equal(homologationKnown(homologRows()), true);
+  const unknown = homologRows().map((r) => ({ ...r, winnerHomologated: null }));
+  assert.equal(homologationKnown(unknown), false);
+  assert.equal(homologationKnown([]), false);
+});
+
+test('sem dado de homologação: "% fechado com homologados" e "Só homologados" dão "—", nunca 0%', () => {
+  const unknown = homologRows().map((r) => ({ ...r, winnerHomologated: null }));
+  const known = homologationKnown(unknown);
+  assert.equal(known, false);
+
+  const share = homologatedShare(closedInPeriod(unknown, NOV), known);
+  assert.equal(share.rate, null);
+  assert.equal(share.known, false);
+  assert.equal(formatRate(share.rate), '—');
+
+  const r = assertiveness(unknown, NOV);
+  const only = assertivenessView(r, 'homologados', known);
+  assert.equal(only.rate, null);
+  assert.equal(only.missingHomologation, true);
+  assert.equal(formatRate(only.rate), '—');
+  // "Todos" não depende da homologação.
+  const all = assertivenessView(r, 'todos', known);
+  assert.equal(all.missingHomologation, false);
+  assert.equal(all.rate, r.rateAll);
+
+  // Com o dado, nada muda.
+  const withData = homologatedShare(closedInPeriod(homologRows(), NOV));
+  assert.equal(withData.known, true);
+  assert.equal(withData.rate, 2 / 3);
+  assert.equal(
+    assertivenessView(assertiveness(homologRows(), NOV), 'homologados')
+      .missingHomologation,
+    false,
+  );
+  assert.ok(HOMOLOGATION_MISSING_NOTE.length > 0);
 });

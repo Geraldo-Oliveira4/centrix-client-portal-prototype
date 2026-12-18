@@ -3,7 +3,10 @@ import assert from 'node:assert/strict';
 
 import { buildOfflineFixtures } from '../../../../lib/offline/fixtures.ts';
 import {
-  NON_HOMOLOGATED_AGENTS,
+  DEMO_FREIGHT_AGENTS,
+  isHomologatedAgent,
+} from '../../../../lib/demo-freight-agents.ts';
+import {
   PANEL_ANALYSTS,
   PANEL_LOSS_REASONS,
   buildPanelQuotations,
@@ -14,6 +17,7 @@ import {
 import {
   addMonths,
   assertiveness,
+  homologationKnown,
   brtDay,
   formatRate,
   businessHoursBetween,
@@ -105,7 +109,7 @@ test('homologação: só fechada tem a marca, e ela segue a lista de agentes', (
     else
       assert.equal(
         r.winnerHomologated,
-        !NON_HOMOLOGATED_AGENTS.has(r.winnerAgent),
+        isHomologatedAgent(r.winnerAgent),
         r.reference,
       );
   }
@@ -118,7 +122,21 @@ test('homologação: só fechada tem a marca, e ela segue a lista de agentes', (
   // As duas visões da assertividade se separam no recorte padrão (3 meses).
   const a = assertiveness(rows, resolvePeriod('3m', TODAY));
   assert.ok(a.closedHomologated < a.closedAll);
-  assert.ok(a.closedHomologated / a.closedAll > 0.7);
+  assert.ok(a.closedHomologated / a.closedAll > 0.4);
+});
+
+test('agentes de demonstração: cerca de 1/3 homologados, e todo vencedor está na lista', () => {
+  const homologated = DEMO_FREIGHT_AGENTS.filter((a) => a.homologated);
+  const share = homologated.length / DEMO_FREIGHT_AGENTS.length;
+  assert.ok(share >= 0.25 && share <= 0.4, String(share));
+  const names = new Set(DEMO_FREIGHT_AGENTS.map((a) => a.name));
+  for (const r of buildPanelQuotations(TODAY))
+    if (r.winnerAgent) assert.ok(names.has(r.winnerAgent), r.winnerAgent);
+});
+
+test('toda cotação FECHADA tem data de fechamento', () => {
+  for (const r of buildPanelQuotations(TODAY))
+    if (r.state === 'FECHADA') assert.ok(r.closedAt, r.reference);
 });
 
 test('motivos de não fechamento: seis motivos fictícios, parte sem registro', () => {
@@ -278,4 +296,8 @@ test('assertividade sobre RFQ (D036): alguma semana curta passa um pouco de 100%
     rates.some((x) => x !== null && x > 1 && x <= 1.3),
     rates.map((x) => formatRate(x)).join(' '),
   );
+});
+
+test('dados de demonstração trazem a homologação (o filtro aparece)', () => {
+  assert.equal(homologationKnown(buildPanelQuotations(TODAY)), true);
 });

@@ -4,6 +4,7 @@ import type {
   QuotationState,
 } from '@/types/quotation';
 import { MODAL_LABELS } from '@/types/quotation';
+import type { HomologadoFilter } from './lib/closing-filters';
 
 export const KANBAN_COLUMNS: KanbanColumnKey[] = [
   'PARA_COTAR',
@@ -159,6 +160,12 @@ export interface KanbanFilterState {
   // means unbounded on that side.
   periodoInicio: string;
   periodoFim: string;
+  // Filtros da proposta FECHADA (18/12/2026, regras em `lib/closing-filters.ts`):
+  // homologação do agente vencedor e período pelo `closed_at`. Cotação ainda
+  // não fechada não casa com nenhum dos dois ativo.
+  homologadoFilter: HomologadoFilter;
+  fechamentoInicio: string;
+  fechamentoFim: string;
 }
 
 /**
@@ -197,5 +204,34 @@ export const INITIAL_KANBAN_FILTERS: KanbanFilterState = {
   pesoTaxadoMin: '',
   periodoInicio: '',
   periodoFim: '',
+  homologadoFilter: 'TODOS',
+  fechamentoInicio: '',
+  fechamentoFim: '',
 };
+
+/**
+ * Há filtro ativo? Ordenação e "mostrar cancelados" não contam: são modo de
+ * ver, não recorte. É o que decide se o "Limpar filtros" aparece.
+ */
+export function hasActiveKanbanFilters(f: KanbanFilterState): boolean {
+  return (
+    f.search.trim() !== '' ||
+    f.activeChips.size > 0 ||
+    f.modalFilter !== 'TODOS' ||
+    f.tipoEmbarqueFilter !== 'TODOS' ||
+    f.portalApprovedFilter ||
+    f.guardRailActiveFilter ||
+    f.produtoFilter.trim() !== '' ||
+    f.rotaFilter.trim() !== '' ||
+    f.agenteFilter !== '' ||
+    f.exportadorFilter.trim() !== '' ||
+    f.paisProcedenciaFilter.trim() !== '' ||
+    f.pesoTaxadoMin.trim() !== '' ||
+    f.periodoInicio !== '' ||
+    f.periodoFim !== '' ||
+    f.homologadoFilter !== 'TODOS' ||
+    f.fechamentoInicio !== '' ||
+    f.fechamentoFim !== ''
+  );
+}
 

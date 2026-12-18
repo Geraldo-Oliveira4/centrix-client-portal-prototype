@@ -36,6 +36,12 @@ export interface FreightAgent {
   certificacao_oea: boolean | null;
   data_validade_oea: string | null;
   carga_imo: boolean | null;
+  /**
+   * Agente homologado pela Freitas. Opcional: hoje só os dados de demonstração
+   * (`lib/demo-freight-agents.ts`) o trazem; ausente = não se sabe, e os
+   * filtros de homologado não o contam nem como Sim nem como Não.
+   */
+  homologated?: boolean;
   contacts: FreightAgentContact[];
   created_at: string;
   updated_at: string | null;
