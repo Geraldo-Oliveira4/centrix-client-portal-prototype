@@ -4,13 +4,18 @@ import { useMemo, useState } from 'react';
 import { PageTitle } from '@arboria-tech/arboria-ui';
 import { Globe2, SearchX, ThumbsDown, Truck, Users } from 'lucide-react';
 import type {
+  ClosedDateBasis,
   PanelFilterKey,
   PanelFilterOption,
   PanelFilters,
   PanelPeriodPreset,
 } from '@/types/quotation-panel';
 import { Button } from '@/components/ui';
-import { buildPanelQuotations, defaultGoals } from '../lib/panel-fixtures';
+import {
+  buildPanelQuotations,
+  defaultGoals,
+  isHomologated,
+} from '../lib/panel-fixtures';
 import {
   agentKey,
   applyFilters,
@@ -18,11 +23,14 @@ import {
   assertiveness,
   assertivenessApplies,
   clearFilters,
+  DEFAULT_CLOSED_DATE_BASIS,
   EMPTY_FILTERS,
   FILTER_KEYS,
   filterOptions,
   goalApplies,
   hasActiveFilters,
+  homologatedShare,
+  homologatedShareApplies,
   isPanelEmpty,
   isRankingActive,
   lossReasonKey,
@@ -90,14 +98,24 @@ export function PanelView({ today }: { today: string }) {
     [preset, today, custom],
   );
 
-  const closed = useMemo(() => closedInPeriod(rows, period), [rows, period]);
+  const [basis, setBasis] = useState<ClosedDateBasis>(
+    DEFAULT_CLOSED_DATE_BASIS,
+  );
+  const closed = useMemo(
+    () => closedInPeriod(rows, period, basis),
+    [rows, period, basis],
+  );
+  const share = useMemo(() => homologatedShare(closed), [closed]);
   const goal = periodGoal(goals, period);
   const empty = isPanelEmpty(rows, period);
   const bars = useMemo(
-    () => monthlyClosed(rows, period, goals, today),
-    [rows, period, goals, today],
+    () => monthlyClosed(rows, period, goals, today, basis),
+    [rows, period, goals, today, basis],
   );
-  const assert = useMemo(() => assertiveness(rows, period), [rows, period]);
+  const assert = useMemo(
+    () => assertiveness(rows, period, basis),
+    [rows, period, basis],
+  );
   const sla = useMemo(
     () => slaSummary(rows, period, slaHours),
     [rows, period, slaHours],
@@ -130,11 +148,14 @@ export function PanelView({ today }: { today: string }) {
             custom={custom}
             onCustomChange={setCustom}
             today={today}
+            basis={basis}
+            onBasisChange={setBasis}
           />
           <PanelFiltersBar
             filters={filters}
             options={options}
             onToggle={toggle}
+            onChange={setFilters}
             onClear={clear}
             closedCount={closed.length}
           />
@@ -157,6 +178,9 @@ export function PanelView({ today }: { today: string }) {
             goalApplies={goalApplies(filters)}
             assertivenessApplies={assertivenessApplies(filters)}
             assertiveness={assert}
+            homologatedShare={share}
+            homologatedShareApplies={homologatedShareApplies(filters)}
+            basis={basis}
             sla={sla}
             slaHours={slaHours}
             onSlaHoursChange={setSlaHours}
@@ -186,6 +210,7 @@ export function PanelView({ today }: { today: string }) {
                 total={closed.length}
                 missingLabel="sem agente vencedor"
                 dimensionLabel="agente"
+                badge={(label) => (isHomologated(label) ? 'Homologado' : null)}
                 onSelect={(label) =>
                   setFilters((f) => applyRankingClick(f, 'agent', label))
                 }
@@ -233,7 +258,7 @@ export function PanelView({ today }: { today: string }) {
                 total={lost.length}
                 missingLabel="sem motivo registrado"
                 emptyLabel={
-                  filters.agents.length > 0
+                  filters.agents.length > 0 || filters.homologated.length > 0
                     ? 'Não se aplica com filtro de agente: cotação que não fechou não tem agente vencedor.'
                     : 'Nenhuma cotação enviada ao cliente deixou de fechar no período.'
                 }

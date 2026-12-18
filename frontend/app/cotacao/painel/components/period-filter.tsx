@@ -1,7 +1,15 @@
 'use client';
 
-import type { PanelPeriodPreset } from '@/types/quotation-panel';
+import type {
+  ClosedDateBasis,
+  PanelPeriodPreset,
+} from '@/types/quotation-panel';
+import { CLOSED_DATE_BASIS_LABELS } from '@/types/quotation-panel';
 import { cn } from '@/lib/utils';
+
+// Ordem do seletor de base: abertura à esquerda, fechamento (o padrão) à
+// direita, como a jornada da cotação.
+const BASES: ClosedDateBasis[] = ['abertura', 'fechamento'];
 
 const PRESETS: { value: PanelPeriodPreset; label: string }[] = [
   { value: 'mes', label: 'Este mês' },
@@ -16,6 +24,9 @@ interface Props {
   custom: { from: string; to: string };
   onCustomChange: (c: { from: string; to: string }) => void;
   today: string;
+  /** Data que posiciona as cotações FECHADAS no período. */
+  basis: ClosedDateBasis;
+  onBasisChange: (b: ClosedDateBasis) => void;
 }
 
 export function PeriodFilter({
@@ -24,6 +35,8 @@ export function PeriodFilter({
   custom,
   onCustomChange,
   today,
+  basis,
+  onBasisChange,
 }: Props) {
   return (
     <div className="flex min-w-0 flex-col gap-2 lg:items-end">
@@ -52,6 +65,37 @@ export function PeriodFilter({
             </button>
           );
         })}
+      </div>
+      <div className="flex flex-wrap items-center gap-2 text-sm">
+        <span id="base-data-label" className="text-muted-foreground">
+          Fechadas contam pela
+        </span>
+        <div
+          role="radiogroup"
+          aria-labelledby="base-data-label"
+          className="inline-flex rounded-md border bg-muted/40 p-0.5"
+        >
+          {BASES.map((b) => {
+            const active = basis === b;
+            return (
+              <button
+                key={b}
+                type="button"
+                role="radio"
+                aria-checked={active}
+                onClick={() => onBasisChange(b)}
+                className={cn(
+                  'rounded px-2.5 py-1 font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                  active
+                    ? 'bg-card text-brand-indigo shadow-sm'
+                    : 'text-muted-foreground hover:text-foreground',
+                )}
+              >
+                {CLOSED_DATE_BASIS_LABELS[b]}
+              </button>
+            );
+          })}
+        </div>
       </div>
       {preset === 'personalizado' ? (
         <div className="flex flex-wrap items-center gap-2 text-sm">

@@ -77,9 +77,34 @@ export type PanelFilterKey =
   | 'clients'
   | 'modals'
   | 'agents'
+  | 'homologated'
   | 'analysts'
   | 'sources'
   | 'countries';
+
+/**
+ * Valores do filtro "Agente homologado". Escolha única (Todos / Sim / Não):
+ * guardado como lista de no máximo um valor, para entrar nos chips e no
+ * "Limpar filtros" como as outras dimensões. Lista vazia = Todos.
+ */
+export type PanelHomologatedValue = 'SIM' | 'NAO';
+
+export const PANEL_HOMOLOGATED_LABELS: Record<PanelHomologatedValue, string> = {
+  SIM: 'Sim',
+  NAO: 'Não',
+};
+
+/**
+ * Data que posiciona uma cotação FECHADA no período: a do fechamento (padrão)
+ * ou a da abertura (pedido do cliente). Vale para as métricas de fechadas;
+ * RFQ, SLA e perdas seguem cada uma a própria data.
+ */
+export type ClosedDateBasis = 'fechamento' | 'abertura';
+
+export const CLOSED_DATE_BASIS_LABELS: Record<ClosedDateBasis, string> = {
+  abertura: 'Data de abertura',
+  fechamento: 'Data de fechamento',
+};
 
 /**
  * Valores escolhidos por dimensão. Lista vazia = dimensão sem filtro. Modal e
@@ -150,6 +175,14 @@ export interface AssertivenessResult {
    */
   rateAll: number | null;
   rateHomologated: number | null;
+}
+
+/** Fatia das fechadas no período com agente homologado. */
+export interface HomologatedShare {
+  closed: number;
+  homologated: number;
+  /** `null` sem fechadas no período. */
+  rate: number | null;
 }
 
 export interface SlaResult {

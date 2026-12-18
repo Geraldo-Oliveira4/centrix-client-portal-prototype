@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { Fragment, useState } from 'react';
 import { Check, ChevronDown, SlidersHorizontal, X } from 'lucide-react';
 import type {
   PanelFilterKey,
@@ -29,6 +29,7 @@ import {
   activeFilterCount,
   FILTER_DIMENSION_LABELS,
   filterChips,
+  setHomologatedFilter,
 } from '../lib/panel-metrics';
 
 // Linha de filtros do painel. As regras (combinação, clique no ranking, limpar)
@@ -52,6 +53,7 @@ const ALL_LABELS: Record<PanelFilterKey, string> = {
   clients: 'Todos os clientes',
   modals: 'Todos os modais',
   agents: 'Todos os agentes',
+  homologated: 'Todos',
   analysts: 'Todos os analistas',
   sources: 'Portal e Freitas',
   countries: 'Todos os países',
@@ -61,6 +63,8 @@ interface Props {
   filters: PanelFilters;
   options: Record<PanelFilterKey, PanelFilterOption[]>;
   onToggle: (key: PanelFilterKey, value: string) => void;
+  /** Troca os filtros inteiros (o "Agente homologado" é escolha única). */
+  onChange: (filters: PanelFilters) => void;
   onClear: () => void;
   /** Fechadas no período com os filtros de agora (rótulo do botão do painel). */
   closedCount: number;
@@ -196,10 +200,80 @@ function ToggleGroupField({
   );
 }
 
+const HOMOLOGATED_CHOICES: { value: 'SIM' | 'NAO' | null; label: string }[] = [
+  { value: null, label: 'Todos' },
+  { value: 'SIM', label: 'Sim' },
+  { value: 'NAO', label: 'Não' },
+];
+
+/**
+ * "Agente homologado": Todos / Sim / Não, escolha única, no mesmo desenho do
+ * seletor de período (grupo de rádios). Olha o agente VENCEDOR, então só
+ * cotação fechada casa com Sim ou Não.
+ */
+function HomologatedField({
+  filters,
+  onChange,
+  stacked,
+}: {
+  filters: PanelFilters;
+  onChange: (filters: PanelFilters) => void;
+  /** No painel do celular: rótulo em cima, como os outros campos. */
+  stacked?: boolean;
+}) {
+  const current = filters.homologated[0] ?? null;
+  const label = FILTER_DIMENSION_LABELS.homologated;
+  return (
+    <div
+      className={cn(stacked ? 'space-y-2' : 'inline-flex items-center gap-2')}
+    >
+      <span
+        id={stacked ? 'homologado-label-sheet' : 'homologado-label'}
+        className={cn(
+          stacked
+            ? 'block text-sm font-semibold text-brand-indigo'
+            : 'text-sm text-muted-foreground',
+        )}
+      >
+        {label}
+      </span>
+      <div
+        role="radiogroup"
+        aria-labelledby={
+          stacked ? 'homologado-label-sheet' : 'homologado-label'
+        }
+        className="inline-flex h-9 items-center rounded-md border bg-muted/40 p-0.5 text-sm"
+      >
+        {HOMOLOGATED_CHOICES.map((c) => {
+          const active = current === c.value;
+          return (
+            <button
+              key={c.label}
+              type="button"
+              role="radio"
+              aria-checked={active}
+              onClick={() => onChange(setHomologatedFilter(filters, c.value))}
+              className={cn(
+                'h-full rounded px-3 font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                active
+                  ? 'bg-card text-brand-indigo shadow-sm'
+                  : 'text-muted-foreground hover:text-foreground',
+              )}
+            >
+              {c.label}
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
 export function PanelFiltersBar({
   filters,
   options,
   onToggle,
+  onChange,
   onClear,
   closedCount,
 }: Props) {
@@ -215,13 +289,17 @@ export function PanelFiltersBar({
         className="hidden flex-wrap items-center gap-2 sm:flex"
       >
         {SELECT_KEYS.map((key) => (
-          <FilterPopover
-            key={key}
-            dimension={key}
-            options={options[key]}
-            selected={filters[key]}
-            onToggle={(v) => onToggle(key, v)}
-          />
+          <Fragment key={key}>
+            <FilterPopover
+              dimension={key}
+              options={options[key]}
+              selected={filters[key]}
+              onToggle={(v) => onToggle(key, v)}
+            />
+            {key === 'agents' ? (
+              <HomologatedField filters={filters} onChange={onChange} />
+            ) : null}
+          </Fragment>
         ))}
         {count > 0 ? (
           <Button
@@ -265,13 +343,21 @@ export function PanelFiltersBar({
             </SheetHeader>
             <div className="min-h-0 flex-1 space-y-5 overflow-y-auto px-5 py-4">
               {SELECT_KEYS.map((key) => (
-                <ToggleGroupField
-                  key={key}
-                  dimension={key}
-                  options={options[key]}
-                  selected={filters[key]}
-                  onToggle={(v) => onToggle(key, v)}
-                />
+                <Fragment key={key}>
+                  <ToggleGroupField
+                    dimension={key}
+                    options={options[key]}
+                    selected={filters[key]}
+                    onToggle={(v) => onToggle(key, v)}
+                  />
+                  {key === 'agents' ? (
+                    <HomologatedField
+                      filters={filters}
+                      onChange={onChange}
+                      stacked
+                    />
+                  ) : null}
+                </Fragment>
               ))}
               {filters.countries.length > 0 ? (
                 <ToggleGroupField

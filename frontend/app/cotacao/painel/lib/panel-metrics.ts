@@ -15,7 +15,9 @@
 import type {
   AssertivenessResult,
   AssertivenessScope,
+  ClosedDateBasis,
   ClosedSortKey,
+  HomologatedShare,
   MonthBar,
   MonthlyGoals,
   PanelFilterChip,
@@ -29,6 +31,7 @@ import type {
   SlaResult,
 } from '../../../../types/quotation-panel.ts';
 import {
+  PANEL_HOMOLOGATED_LABELS,
   PANEL_MODAL_LABELS,
   PANEL_SOURCE_LABELS,
 } from '../../../../types/quotation-panel.ts';
@@ -132,17 +135,30 @@ export function monthsInPeriod(period: PanelPeriod): string[] {
 // Fechadas, gráfico mensal e meta
 // ---------------------------------------------------------------------------
 
-function closedDay(q: PanelQuotation): string | null {
-  return q.state === 'FECHADA' && q.closedAt ? brtDay(q.closedAt) : null;
+/**
+ * Dia que posiciona uma FECHADA no período, pela data escolhida no seletor
+ * "Data de abertura / Data de fechamento". Fechamento é o padrão (e era a
+ * única base até 18/12/2026). Abertura = pedido do cliente (`requestedAt`).
+ * Só cotação FECHADA com data de fechamento entra, nas duas bases.
+ */
+function closedDay(
+  q: PanelQuotation,
+  basis: ClosedDateBasis = 'fechamento',
+): string | null {
+  if (q.state !== 'FECHADA' || !q.closedAt) return null;
+  return brtDay(basis === 'abertura' ? q.requestedAt : q.closedAt);
 }
 
-/** Cotações FECHADAS com fechamento dentro do período. */
+export const DEFAULT_CLOSED_DATE_BASIS: ClosedDateBasis = 'fechamento';
+
+/** Cotações FECHADAS com a data da base escolhida dentro do período. */
 export function closedInPeriod(
   rows: PanelQuotation[],
   period: PanelPeriod,
+  basis: ClosedDateBasis = DEFAULT_CLOSED_DATE_BASIS,
 ): PanelQuotation[] {
   return rows.filter((q) => {
-    const day = closedDay(q);
+    const day = closedDay(q, basis);
     return day !== null && inPeriod(day, period);
   });
 }
@@ -158,6 +174,7 @@ export function monthlyClosed(
   period: PanelPeriod,
   goals: MonthlyGoals,
   today: string,
+  basis: ClosedDateBasis = DEFAULT_CLOSED_DATE_BASIS,
 ): MonthBar[] {
   const sameYear = period.from.slice(0, 4) === period.to.slice(0, 4);
   const keys = sameYear
@@ -172,7 +189,7 @@ export function monthlyClosed(
 
   const counts = new Map<string, number>();
   for (const q of rows) {
-    const day = closedDay(q);
+    const day = closedDay(q, basis);
     if (!day) continue;
     const key = day.slice(0, 7);
     if (touched.has(key) && !inPeriod(day, period)) continue;
@@ -303,6 +320,7 @@ export const FILTER_KEYS: PanelFilterKey[] = [
   'clients',
   'modals',
   'agents',
+  'homologated',
   'analysts',
   'sources',
   'countries',
@@ -312,6 +330,7 @@ export const FILTER_DIMENSION_LABELS: Record<PanelFilterKey, string> = {
   clients: 'Cliente',
   modals: 'Modal',
   agents: 'Agente',
+  homologated: 'Agente homologado',
   analysts: 'Analista',
   sources: 'Origem',
   countries: 'País',
@@ -321,6 +340,7 @@ export const EMPTY_FILTERS: PanelFilters = {
   clients: [],
   modals: [],
   agents: [],
+  homologated: [],
   analysts: [],
   sources: [],
   countries: [],
@@ -334,6 +354,12 @@ function fieldOf(q: PanelQuotation, key: PanelFilterKey): string | null {
       return q.modal;
     case 'agents':
       return q.winnerAgent;
+    case 'homologated':
+      return q.winnerHomologated === null
+        ? null
+        : q.winnerHomologated
+          ? 'SIM'
+          : 'NAO';
     case 'analysts':
       return q.analyst;
     case 'sources':
@@ -353,7 +379,24 @@ export function filterValueLabel(key: PanelFilterKey, value: string): string {
     return (
       PANEL_SOURCE_LABELS[value as keyof typeof PANEL_SOURCE_LABELS] ?? value
     );
+  if (key === 'homologated')
+    return (
+      PANEL_HOMOLOGATED_LABELS[
+        value as keyof typeof PANEL_HOMOLOGATED_LABELS
+      ] ?? value
+    );
   return value;
+}
+
+/**
+ * "Agente homologado" é escolha única: escolher um valor substitui o outro, e
+ * escolher o que já está ativo volta para Todos.
+ */
+export function setHomologatedFilter(
+  filters: PanelFilters,
+  value: 'SIM' | 'NAO' | null,
+): PanelFilters {
+  return { ...filters, homologated: value ? [value] : [] };
 }
 
 export function matchesFilters(
@@ -386,13 +429,21 @@ export function hasActiveFilters(filters: PanelFilters): boolean {
   return activeFilterCount(filters) > 0;
 }
 
-/** Liga ou desliga um valor numa dimensão (seleção múltipla). */
+/**
+ * Liga ou desliga um valor numa dimensão (seleção múltipla). "Agente
+ * homologado" é a exceção: escolha única.
+ */
 export function toggleFilterValue(
   filters: PanelFilters,
   key: PanelFilterKey,
   value: string,
 ): PanelFilters {
   const current = filters[key];
+  if (key === 'homologated')
+    return {
+      ...filters,
+      homologated: current.includes(value) ? [] : [value],
+    };
   return {
     ...filters,
     [key]: current.includes(value)
@@ -492,7 +543,9 @@ export function filterOptions(
       ? Object.keys(PANEL_MODAL_LABELS)
       : key === 'sources'
         ? Object.keys(PANEL_SOURCE_LABELS)
-        : null;
+        : key === 'homologated'
+          ? Object.keys(PANEL_HOMOLOGATED_LABELS)
+          : null;
   const values = fixedOrder
     ? fixedOrder.filter((v) => present.has(v))
     : Array.from(present).sort((a, b) => a.localeCompare(b, 'pt-BR'));
@@ -503,7 +556,27 @@ export function filterOptions(
 }
 
 export function assertivenessApplies(filters: PanelFilters): boolean {
-  return filters.agents.length === 0;
+  return filters.agents.length === 0 && filters.homologated.length === 0;
+}
+
+/** Com filtro de homologado o "% fechado com homologados" seria 100% ou 0%. */
+export function homologatedShareApplies(filters: PanelFilters): boolean {
+  return filters.homologated.length === 0;
+}
+
+/**
+ * % fechado com homologados = FECHADAS no período com agente vencedor
+ * homologado ÷ total de FECHADAS no período (mesma base de data das fechadas).
+ * Recebe as fechadas já recortadas (`closedInPeriod`). Fechada sem agente
+ * vencedor conta no total e não no numerador: não há como afirmar homologação.
+ */
+export function homologatedShare(closed: PanelQuotation[]): HomologatedShare {
+  const homologated = closed.filter((q) => q.winnerHomologated === true).length;
+  return {
+    closed: closed.length,
+    homologated,
+    rate: closed.length > 0 ? homologated / closed.length : null,
+  };
 }
 
 export function goalApplies(filters: PanelFilters): boolean {
@@ -549,13 +622,14 @@ export function isPanelEmpty(
 export function assertiveness(
   rows: PanelQuotation[],
   period: PanelPeriod,
+  basis: ClosedDateBasis = DEFAULT_CLOSED_DATE_BASIS,
 ): AssertivenessResult {
   let rfqSent = 0;
   let closedAll = 0;
   let closedHomologated = 0;
   for (const q of rows) {
     if (q.rfqSentAt && inPeriod(brtDay(q.rfqSentAt), period)) rfqSent += 1;
-    const day = closedDay(q);
+    const day = closedDay(q, basis);
     if (day !== null && inPeriod(day, period)) {
       closedAll += 1;
       if (q.winnerHomologated === true) closedHomologated += 1;

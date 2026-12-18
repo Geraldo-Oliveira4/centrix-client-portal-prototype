@@ -23,6 +23,8 @@ interface Props {
   emptyLabel?: string;
   /** Singular e plural do que cada linha conta ("fechada", "fechadas"). */
   countNoun?: [string, string];
+  /** Selo ao lado do rótulo (ex.: "Homologado" no ranking de agentes). */
+  badge?: (label: string) => string | null;
 }
 
 export function RankingCard({
@@ -37,6 +39,7 @@ export function RankingCard({
   dimensionLabel = 'item',
   emptyLabel = 'Nenhuma cotação fechada no período.',
   countNoun = ['fechada', 'fechadas'],
+  badge,
 }: Props) {
   const max = ranking.items[0]?.count ?? 0;
 
@@ -69,7 +72,7 @@ export function RankingCard({
                   disabled={!onSelect}
                   onClick={() => onSelect?.(item.label)}
                   aria-pressed={active}
-                  aria-label={`${item.label}: ${item.count} ${item.count === 1 ? countNoun[0] : countNoun[1]}, ${share}%.${onSelect ? (active ? ` Tirar filtro de ${dimensionLabel}` : ` Filtrar por este ${dimensionLabel}`) : ''}`}
+                  aria-label={`${item.label}${badge?.(item.label) ? ` (${badge(item.label)})` : ''}: ${item.count} ${item.count === 1 ? countNoun[0] : countNoun[1]}, ${share}%.${onSelect ? (active ? ` Tirar filtro de ${dimensionLabel}` : ` Filtrar por este ${dimensionLabel}`) : ''}`}
                   title={
                     !onSelect
                       ? undefined
@@ -90,6 +93,11 @@ export function RankingCard({
                       </span>
                       <span className="min-w-0 break-words font-medium text-foreground">
                         {item.label}
+                        {badge?.(item.label) ? (
+                          <span className="ml-1.5 inline-block whitespace-nowrap rounded border border-brand-indigo/30 bg-brand-indigo-100 px-1.5 py-px align-middle text-[11px] font-medium text-brand-indigo">
+                            {badge(item.label)}
+                          </span>
+                        ) : null}
                       </span>
                     </span>
                     <span className="shrink-0 tabular-nums">

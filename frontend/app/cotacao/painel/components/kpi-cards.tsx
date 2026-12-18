@@ -1,10 +1,19 @@
 'use client';
 
 import { useState, type ReactNode } from 'react';
-import { CheckCircle2, Clock, Info, Target, TrendingUp } from 'lucide-react';
+import {
+  BadgeCheck,
+  CheckCircle2,
+  Clock,
+  Info,
+  Target,
+  TrendingUp,
+} from 'lucide-react';
 import type {
   AssertivenessResult,
   AssertivenessScope,
+  ClosedDateBasis,
+  HomologatedShare,
   SlaResult,
 } from '@/types/quotation-panel';
 import {
@@ -136,6 +145,11 @@ interface Props {
   goalApplies: boolean;
   /** Com filtro de agente só sobram fechadas; a taxa daria 100% por construção. */
   assertivenessApplies: boolean;
+  homologatedShare: HomologatedShare;
+  /** Com filtro de homologado a fatia seria 100% ou 0% por construção. */
+  homologatedShareApplies: boolean;
+  /** Data que posiciona as fechadas no período (só muda o texto de apoio). */
+  basis: ClosedDateBasis;
 }
 
 export function KpiCards({
@@ -148,6 +162,9 @@ export function KpiCards({
   onSlaHoursChange,
   goalApplies,
   assertivenessApplies,
+  homologatedShare,
+  homologatedShareApplies,
+  basis,
 }: Props) {
   const [scope, setScope] = useState<AssertivenessScope>('homologados');
   const view = assertivenessView(assertiveness, scope);
@@ -158,7 +175,7 @@ export function KpiCards({
     <TooltipProvider>
       <section
         aria-label="Indicadores do período"
-        className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4"
+        className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5"
       >
         <Kpi
           label="Fechadas no período"
@@ -166,6 +183,39 @@ export function KpiCards({
           value={String(closedCount)}
         >
           <p>{closedCount === 1 ? 'cotação fechada' : 'cotações fechadas'}</p>
+          <p className="text-xs">
+            pela data de {basis === 'abertura' ? 'abertura' : 'fechamento'}
+          </p>
+        </Kpi>
+
+        <Kpi
+          label="% fechado com homologados"
+          icon={BadgeCheck}
+          value={
+            homologatedShareApplies ? formatRate(homologatedShare.rate) : '—'
+          }
+          info={
+            <InfoTip label="Como o % fechado com homologados é calculado">
+              Cotações fechadas no período com agente vencedor homologado ÷
+              total de cotações fechadas no período. Usa a mesma data das
+              fechadas (abertura ou fechamento) e os mesmos filtros da tela.
+            </InfoTip>
+          }
+        >
+          <p>
+            {!homologatedShareApplies ? (
+              'Não se aplica com filtro de agente homologado: daria 100% ou 0%.'
+            ) : homologatedShare.closed === 0 ? (
+              'Nenhuma cotação fechada no período'
+            ) : (
+              <>
+                <span className="font-medium text-foreground">
+                  {homologatedShare.homologated} de {homologatedShare.closed}
+                </span>{' '}
+                fechadas
+              </>
+            )}
+          </p>
         </Kpi>
 
         <Kpi
@@ -232,14 +282,14 @@ export function KpiCards({
               &ldquo;Só homologados&rdquo; conta só os fechamentos com agente
               homologado, os que a Freitas rentabiliza; &ldquo;Todos&rdquo;
               inclui os não homologados. Cada lado conta pela própria data:
-              fechadas pela data do fechamento, RFQs pela data do envio aos
-              agentes.
+              fechadas pela data escolhida no seletor (abertura ou fechamento),
+              RFQs pela data do envio aos agentes.
             </InfoTip>
           }
         >
           <p>
             {!assertivenessApplies
-              ? 'Não se aplica com filtro de agente: o agente vencedor só existe nas cotações fechadas.'
+              ? 'Não se aplica com filtro de agente ou de homologado: o agente vencedor só existe nas cotações fechadas.'
               : assertiveness.rfqSent === 0
                 ? 'Nenhuma cotação com RFQ enviada no período'
                 : `${view.closed} ${scope === 'homologados' ? 'fechadas com agente homologado' : 'fechadas'} de ${assertiveness.rfqSent} com RFQ enviada`}
