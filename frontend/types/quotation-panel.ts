@@ -181,8 +181,10 @@ export interface AssertivenessResult {
 export interface HomologatedShare {
   closed: number;
   homologated: number;
-  /** `null` sem fechadas no período. */
+  /** `null` sem fechadas no período ou sem dado de homologação. */
   rate: number | null;
+  /** Os dados carregados trazem a homologação? Sem ela, a taxa é "—", nunca 0%. */
+  known: boolean;
 }
 
 export interface SlaResult {

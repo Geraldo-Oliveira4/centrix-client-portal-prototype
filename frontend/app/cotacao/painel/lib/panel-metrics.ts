@@ -579,14 +579,26 @@ export function homologatedShareApplies(filters: PanelFilters): boolean {
  * Recebe as fechadas já recortadas (`closedInPeriod`). Fechada sem agente
  * vencedor conta no total e não no numerador: não há como afirmar homologação.
  */
-export function homologatedShare(closed: PanelQuotation[]): HomologatedShare {
+export function homologatedShare(
+  closed: PanelQuotation[],
+  known = true,
+): HomologatedShare {
   const homologated = closed.filter((q) => q.winnerHomologated === true).length;
   return {
     closed: closed.length,
     homologated,
-    rate: closed.length > 0 ? homologated / closed.length : null,
+    rate: known && closed.length > 0 ? homologated / closed.length : null,
+    known,
   };
 }
+
+/**
+ * Texto dos cartões que dependem da homologação quando os dados carregados não
+ * a trazem (`homologationKnown` falso). Ausência não vira zero: "0% com
+ * homologados" afirmaria que nenhum agente é homologado.
+ */
+export const HOMOLOGATION_MISSING_NOTE =
+  'Sem dado de homologação dos agentes nos dados carregados.';
 
 export function goalApplies(filters: PanelFilters): boolean {
   return !hasActiveFilters(filters);
@@ -654,13 +666,25 @@ export function assertiveness(
 }
 
 /** A taxa e o numerador da visão escolhida no cartão. */
+/**
+ * A taxa e o numerador da visão escolhida no cartão. Sem dado de homologação
+ * (`homologationKnown` falso), "Só homologados" não tem taxa: `rate` null e
+ * `missingHomologation` true, nunca 0%. "Todos" não depende dela.
+ */
 export function assertivenessView(
   r: AssertivenessResult,
   scope: AssertivenessScope,
-): { closed: number; rate: number | null } {
-  return scope === 'homologados'
-    ? { closed: r.closedHomologated, rate: r.rateHomologated }
-    : { closed: r.closedAll, rate: r.rateAll };
+  homologationKnown = true,
+): { closed: number; rate: number | null; missingHomologation: boolean } {
+  if (scope === 'homologados')
+    return homologationKnown
+      ? {
+          closed: r.closedHomologated,
+          rate: r.rateHomologated,
+          missingHomologation: false,
+        }
+      : { closed: r.closedHomologated, rate: null, missingHomologation: true };
+  return { closed: r.closedAll, rate: r.rateAll, missingHomologation: false };
 }
 
 // ---------------------------------------------------------------------------

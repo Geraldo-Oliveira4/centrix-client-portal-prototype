@@ -106,7 +106,8 @@ export function PanelView({ today }: { today: string }) {
     () => closedInPeriod(rows, period, basis),
     [rows, period, basis],
   );
-  const share = useMemo(() => homologatedShare(closed), [closed]);
+  const known = useMemo(() => homologationKnown(allRows), [allRows]);
+  const share = useMemo(() => homologatedShare(closed, known), [closed, known]);
   const goal = periodGoal(goals, period);
   const empty = isPanelEmpty(rows, period);
   const bars = useMemo(
@@ -159,7 +160,7 @@ export function PanelView({ today }: { today: string }) {
             onChange={setFilters}
             onClear={clear}
             closedCount={closed.length}
-            showHomologated={homologationKnown(allRows)}
+            showHomologated={known}
           />
         </div>
         <ActiveFilterChips
@@ -181,6 +182,7 @@ export function PanelView({ today }: { today: string }) {
             assertivenessApplies={assertivenessApplies(filters)}
             assertiveness={assert}
             homologatedShare={share}
+            homologationKnown={known}
             homologatedShareApplies={homologatedShareApplies(filters)}
             basis={basis}
             sla={sla}

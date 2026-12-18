@@ -25,6 +25,7 @@ import {
 import { cn } from '@/lib/utils';
 import {
   assertivenessView,
+  HOMOLOGATION_MISSING_NOTE,
   formatHours,
   formatRate,
 } from '../lib/panel-metrics';
@@ -146,6 +147,8 @@ interface Props {
   /** Com filtro de agente só sobram fechadas; a taxa daria 100% por construção. */
   assertivenessApplies: boolean;
   homologatedShare: HomologatedShare;
+  /** Os dados carregados trazem a homologação? Sem ela, os dois cartões dela dão "—". */
+  homologationKnown: boolean;
   /** Com filtro de homologado a fatia seria 100% ou 0% por construção. */
   homologatedShareApplies: boolean;
   /** Data que posiciona as fechadas no período (só muda o texto de apoio). */
@@ -163,11 +166,12 @@ export function KpiCards({
   goalApplies,
   assertivenessApplies,
   homologatedShare,
+  homologationKnown,
   homologatedShareApplies,
   basis,
 }: Props) {
   const [scope, setScope] = useState<AssertivenessScope>('homologados');
-  const view = assertivenessView(assertiveness, scope);
+  const view = assertivenessView(assertiveness, scope, homologationKnown);
   const progress = attainment === null ? 0 : Math.min(attainment, 1);
   const hit = attainment !== null && attainment >= 1;
 
@@ -205,6 +209,8 @@ export function KpiCards({
           <p>
             {!homologatedShareApplies ? (
               'Não se aplica com filtro de agente homologado: daria 100% ou 0%.'
+            ) : !homologatedShare.known ? (
+              HOMOLOGATION_MISSING_NOTE
             ) : homologatedShare.closed === 0 ? (
               'Nenhuma cotação fechada no período'
             ) : (
@@ -290,9 +296,11 @@ export function KpiCards({
           <p>
             {!assertivenessApplies
               ? 'Não se aplica com filtro de agente ou de homologado: o agente vencedor só existe nas cotações fechadas.'
-              : assertiveness.rfqSent === 0
-                ? 'Nenhuma cotação com RFQ enviada no período'
-                : `${view.closed} ${scope === 'homologados' ? 'fechadas com agente homologado' : 'fechadas'} de ${assertiveness.rfqSent} com RFQ enviada`}
+              : view.missingHomologation
+                ? HOMOLOGATION_MISSING_NOTE
+                : assertiveness.rfqSent === 0
+                  ? 'Nenhuma cotação com RFQ enviada no período'
+                  : `${view.closed} ${scope === 'homologados' ? 'fechadas com agente homologado' : 'fechadas'} de ${assertiveness.rfqSent} com RFQ enviada`}
           </p>
           {assertivenessApplies && view.rate !== null && view.rate > 1 ? (
             <p className="text-xs">
@@ -302,10 +310,14 @@ export function KpiCards({
           ) : null}
           {assertivenessApplies &&
           scope === 'homologados' &&
-          assertiveness.closedAll > assertiveness.closedHomologated ? (
+          (view.missingHomologation ||
+            assertiveness.closedAll > assertiveness.closedHomologated) ? (
             <p className="text-xs">
-              Com não homologados: {formatRate(assertiveness.rateAll)} (
-              {assertiveness.closedAll} fechadas)
+              {view.missingHomologation
+                ? 'Todos os fechamentos'
+                : 'Com não homologados'}
+              : {formatRate(assertiveness.rateAll)} ({assertiveness.closedAll}{' '}
+              fechadas)
             </p>
           ) : null}
         </Kpi>

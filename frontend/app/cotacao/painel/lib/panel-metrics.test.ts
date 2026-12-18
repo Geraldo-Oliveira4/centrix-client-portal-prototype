@@ -15,6 +15,7 @@ import {
   homologatedShare,
   homologatedShareApplies,
   homologationKnown,
+  HOMOLOGATION_MISSING_NOTE,
   isPanelEmpty,
   setHomologatedFilter,
   isRankingActive,
@@ -348,10 +349,15 @@ test('assertividade: fechadas no período ÷ com RFQ enviada no período (D036)'
     rateAll: 0.5,
     rateHomologated: 2 / 6,
   });
-  assert.deepEqual(assertivenessView(r, 'todos'), { closed: 3, rate: 0.5 });
+  assert.deepEqual(assertivenessView(r, 'todos'), {
+    closed: 3,
+    rate: 0.5,
+    missingHomologation: false,
+  });
   assert.deepEqual(assertivenessView(r, 'homologados'), {
     closed: 2,
     rate: 2 / 6,
+    missingHomologation: false,
   });
   assert.equal(formatRate(r.rateHomologated), '33%');
 });
@@ -988,12 +994,14 @@ test('% fechado com homologados: homologadas ÷ fechadas; sem fechadas, null', (
     closed: 3,
     homologated: 2,
     rate: 2 / 3,
+    known: true,
   });
   assert.equal(formatRate(homologatedShare(closed).rate), '67%');
   assert.deepEqual(homologatedShare([]), {
     closed: 0,
     homologated: 0,
     rate: null,
+    known: true,
   });
   assert.equal(homologatedShareApplies(EMPTY_FILTERS), true);
 });
@@ -1042,4 +1050,36 @@ test('filtro homologado só aparece quando os dados carregados trazem a homologa
   const unknown = homologRows().map((r) => ({ ...r, winnerHomologated: null }));
   assert.equal(homologationKnown(unknown), false);
   assert.equal(homologationKnown([]), false);
+});
+
+test('sem dado de homologação: "% fechado com homologados" e "Só homologados" dão "—", nunca 0%', () => {
+  const unknown = homologRows().map((r) => ({ ...r, winnerHomologated: null }));
+  const known = homologationKnown(unknown);
+  assert.equal(known, false);
+
+  const share = homologatedShare(closedInPeriod(unknown, NOV), known);
+  assert.equal(share.rate, null);
+  assert.equal(share.known, false);
+  assert.equal(formatRate(share.rate), '—');
+
+  const r = assertiveness(unknown, NOV);
+  const only = assertivenessView(r, 'homologados', known);
+  assert.equal(only.rate, null);
+  assert.equal(only.missingHomologation, true);
+  assert.equal(formatRate(only.rate), '—');
+  // "Todos" não depende da homologação.
+  const all = assertivenessView(r, 'todos', known);
+  assert.equal(all.missingHomologation, false);
+  assert.equal(all.rate, r.rateAll);
+
+  // Com o dado, nada muda.
+  const withData = homologatedShare(closedInPeriod(homologRows(), NOV));
+  assert.equal(withData.known, true);
+  assert.equal(withData.rate, 2 / 3);
+  assert.equal(
+    assertivenessView(assertiveness(homologRows(), NOV), 'homologados')
+      .missingHomologation,
+    false,
+  );
+  assert.ok(HOMOLOGATION_MISSING_NOTE.length > 0);
 });
