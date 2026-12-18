@@ -81,7 +81,9 @@ export function DateRangeFilter({
           )}
         >
           <CalendarDays className="h-4 w-4 shrink-0 opacity-70" />
-          <span className="truncate">{summary ?? label}</span>
+          {/* Com dois filtros de data na mesma linha (Recebimento e Fechamento),
+              só as datas não dizem qual é qual: o rótulo vai junto. */}
+          <span className="truncate">{summary ? `${label}: ${summary}` : label}</span>
           {active && (
             <span
               role="button"

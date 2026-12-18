@@ -18,11 +18,21 @@ import {
 } from '../constants';
 import { KanbanColumn } from './kanban-column';
 import type { KeyedMutator } from 'swr';
+import type { FreightAgent } from '@/types/freight-agent';
+import {
+  closedWinner,
+  indexAgents,
+  isWithinClosingRange,
+  matchesHomologado,
+} from '../lib/closing-filters';
 
 interface KanbanBoardProps {
   board: QuotationKanban;
   mutate: KeyedMutator<QuotationKanban>;
   filters: KanbanFilterState;
+  agents: FreightAgent[] | undefined;
+  /** Modo demonstração: cards sem detalhe nem transição. */
+  demo?: boolean;
   onTransitionRequest: (quotationId: string, targetState: QuotationState) => void;
 }
 
@@ -30,8 +40,12 @@ export function KanbanBoard({
   board,
   mutate,
   filters,
+  agents,
+  demo = false,
   onTransitionRequest,
 }: KanbanBoardProps) {
+  const agentIndex = useMemo(() => indexAgents(agents), [agents]);
+
   const getFilteredItems = useCallback(
     (items: KanbanCardType[]): KanbanCardType[] => {
       const {
@@ -50,6 +64,9 @@ export function KanbanBoard({
         pesoTaxadoMin,
         periodoInicio,
         periodoFim,
+        homologadoFilter,
+        fechamentoInicio,
+        fechamentoFim,
       } = filters;
 
       let filtered = items;
@@ -144,6 +161,18 @@ export function KanbanBoard({
         );
       }
 
+      if (homologadoFilter !== 'TODOS') {
+        filtered = filtered.filter((c) =>
+          matchesHomologado(c, agentIndex, homologadoFilter),
+        );
+      }
+
+      if (fechamentoInicio || fechamentoFim) {
+        filtered = filtered.filter((c) =>
+          isWithinClosingRange(c.closed_at, fechamentoInicio, fechamentoFim),
+        );
+      }
+
       return [...filtered].sort((a, b) => {
         switch (sort) {
           case 'urgency':
@@ -160,7 +189,7 @@ export function KanbanBoard({
         }
       });
     },
-    [filters],
+    [filters, agentIndex],
   );
 
   const handleMenuTransition = useCallback(
@@ -232,6 +261,8 @@ export function KanbanBoard({
           items={col.items}
           count={col.count}
           onTransition={handleMenuTransition}
+          winnerOf={(card) => closedWinner(card, agentIndex)}
+          demo={demo}
         />
       ))}
     </div>

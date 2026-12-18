@@ -15,8 +15,8 @@ import {
 } from '@/lib/demo-session';
 import { ensureDataMode } from '@/lib/offline/offline-store';
 
-// Portão do modo demonstração, só em /cotacao/painel: o link do painel abre
-// direto, sem passar pelo /login. Antes de montar o AuthProvider (que lê a
+// Portão do modo demonstração, só em /cotacao/painel e /cotacao/kanban: o link
+// abre direto, sem passar pelo /login. Antes de montar o AuthProvider (que lê a
 // sessão guardada UMA vez, ao montar, e manda para o /login se não houver),
 // decide o modo pela regra do portal (`ensureDataMode`: `?offline=1`,
 // `NEXT_PUBLIC_OFFLINE_DEMO=1` ou backend sem resposta). Offline: grava a sessão

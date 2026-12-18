@@ -30,10 +30,12 @@ test('sessão real não é confundida com a de demonstração', () => {
   assert.equal(isDemoSession(null), false);
 });
 
-test('o portão vale só para /cotacao/painel', () => {
+test('o portão vale só para /cotacao/painel e /cotacao/kanban', () => {
   assert.equal(isDemoGatePath('/cotacao/painel'), true);
   assert.equal(isDemoGatePath('/cotacao/painel/'), true);
-  assert.equal(isDemoGatePath('/cotacao/kanban'), false);
+  assert.equal(isDemoGatePath('/cotacao/kanban'), true);
+  assert.equal(isDemoGatePath('/cotacao/kanban/'), true);
+  assert.equal(isDemoGatePath('/cotacao/nova-cotacao'), false);
   assert.equal(isDemoGatePath('/cotacao/painel-x'), false);
   assert.equal(isDemoGatePath('/cotacao'), false);
   assert.equal(isDemoGatePath('/login'), false);
