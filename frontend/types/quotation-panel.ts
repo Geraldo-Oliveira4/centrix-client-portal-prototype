@@ -57,6 +57,15 @@ export interface PanelQuotation {
    */
   winnerHomologated: boolean | null;
   /**
+   * Agente principal da cotação, a referência do filtro "Agente homologado"
+   * para TODAS as cotações (não só as fechadas): o vencedor na fechada; antes
+   * disso, o da melhor proposta recebida (ou, sem proposta ainda, o primeiro
+   * convidado na RFQ). `null` sem RFQ enviada.
+   */
+  leadAgent: string | null;
+  /** O agente principal é homologado. `null` sem agente principal. */
+  leadAgentHomologated: boolean | null;
+  /**
    * Desfecho sem fechamento (DECLINADA ou CANCELADO depois de a cotação ter
    * sido enviada ao cliente): quando e por quê. `null` nos dois quando não se
    * aplica; motivo pode faltar mesmo com data (não registrado).
