@@ -68,6 +68,11 @@ interface Props {
   onClear: () => void;
   /** Fechadas no período com os filtros de agora (rótulo do botão do painel). */
   closedCount: number;
+  /**
+   * Mostrar "Agente homologado"? Só quando os dados carregados trazem a
+   * homologação (`homologationKnown`); sem ela, Sim/Não zerariam a tela.
+   */
+  showHomologated: boolean;
 }
 
 function FilterPopover({
@@ -276,6 +281,7 @@ export function PanelFiltersBar({
   onChange,
   onClear,
   closedCount,
+  showHomologated,
 }: Props) {
   const [open, setOpen] = useState(false);
   const count = activeFilterCount(filters);
@@ -296,7 +302,7 @@ export function PanelFiltersBar({
               selected={filters[key]}
               onToggle={(v) => onToggle(key, v)}
             />
-            {key === 'agents' ? (
+            {key === 'agents' && showHomologated ? (
               <HomologatedField filters={filters} onChange={onChange} />
             ) : null}
           </Fragment>
@@ -350,7 +356,7 @@ export function PanelFiltersBar({
                     selected={filters[key]}
                     onToggle={(v) => onToggle(key, v)}
                   />
-                  {key === 'agents' ? (
+                  {key === 'agents' && showHomologated ? (
                     <HomologatedField
                       filters={filters}
                       onChange={onChange}

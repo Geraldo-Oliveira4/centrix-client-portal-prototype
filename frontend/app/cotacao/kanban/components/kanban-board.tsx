@@ -21,6 +21,7 @@ import type { KeyedMutator } from 'swr';
 import type { FreightAgent } from '@/types/freight-agent';
 import {
   closedWinner,
+  hasHomologationData,
   indexAgents,
   isWithinClosingRange,
   matchesHomologado,
@@ -45,6 +46,11 @@ export function KanbanBoard({
   onTransitionRequest,
 }: KanbanBoardProps) {
   const agentIndex = useMemo(() => indexAgents(agents), [agents]);
+  // Filtro escondido (agentes sem homologação) não recorta nada.
+  const homologationKnown = useMemo(
+    () => hasHomologationData(agents),
+    [agents],
+  );
 
   const getFilteredItems = useCallback(
     (items: KanbanCardType[]): KanbanCardType[] => {
@@ -161,7 +167,7 @@ export function KanbanBoard({
         );
       }
 
-      if (homologadoFilter !== 'TODOS') {
+      if (homologationKnown && homologadoFilter !== 'TODOS') {
         filtered = filtered.filter((c) =>
           matchesHomologado(c, agentIndex, homologadoFilter),
         );
@@ -189,7 +195,7 @@ export function KanbanBoard({
         }
       });
     },
-    [filters, agentIndex],
+    [filters, agentIndex, homologationKnown],
   );
 
   const handleMenuTransition = useCallback(

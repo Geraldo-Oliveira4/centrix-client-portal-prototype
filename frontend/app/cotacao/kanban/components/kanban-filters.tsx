@@ -17,6 +17,7 @@ import type { FreightAgent } from '@/types/freight-agent';
 import { useDebouncedFilter } from '@/hooks/use-debounced-filter';
 import { DateRangeFilter } from './date-range-filter';
 import {
+  hasHomologationData,
   HOMOLOGADO_FILTER_OPTIONS,
   type HomologadoFilter,
 } from '../lib/closing-filters';
@@ -58,6 +59,8 @@ export function KanbanFilters({
   onClearFilters,
   refresh,
 }: KanbanFiltersProps) {
+  const showHomologado = hasHomologationData(agents);
+
   const [searchInput, setSearchInput] = useDebouncedFilter(filters.search, (v) => onFilterChange('search', v));
   const [produtoInput, setProdutoInput] = useDebouncedFilter(filters.produtoFilter, (v) => onFilterChange('produtoFilter', v));
   const [rotaInput, setRotaInput] = useDebouncedFilter(filters.rotaFilter, (v) => onFilterChange('rotaFilter', v));
@@ -180,21 +183,29 @@ export function KanbanFilters({
             ))}
           </SelectContent>
         </Select>
-        <Select
-          value={filters.homologadoFilter}
-          onValueChange={(v) => onFilterChange('homologadoFilter', v as HomologadoFilter)}
-        >
-          <SelectTrigger className="w-52" aria-label="Agente homologado">
-            <SelectValue placeholder="Agente homologado" />
-          </SelectTrigger>
-          <SelectContent>
-            {HOMOLOGADO_FILTER_OPTIONS.map((opt) => (
-              <SelectItem key={opt.value} value={opt.value}>
-                {opt.value === 'TODOS' ? 'Homologado: todos' : `Homologado: ${opt.label}`}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+        {/* Só quando algum agente carregado traz a homologação (hoje, os de
+            demonstração): sem o dado, Sim/Não esvaziariam o quadro. */}
+        {showHomologado && (
+          <Select
+            value={filters.homologadoFilter}
+            onValueChange={(v) =>
+              onFilterChange('homologadoFilter', v as HomologadoFilter)
+            }
+          >
+            <SelectTrigger className="w-52" aria-label="Agente homologado">
+              <SelectValue placeholder="Agente homologado" />
+            </SelectTrigger>
+            <SelectContent>
+              {HOMOLOGADO_FILTER_OPTIONS.map((opt) => (
+                <SelectItem key={opt.value} value={opt.value}>
+                  {opt.value === 'TODOS'
+                    ? 'Homologado: todos'
+                    : `Homologado: ${opt.label}`}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        )}
         <Select value={filters.modalFilter} onValueChange={(v) => onModalFilterChange(v as ModalFilter)}>
           <SelectTrigger className="w-44">
             <SelectValue placeholder="Modal" />

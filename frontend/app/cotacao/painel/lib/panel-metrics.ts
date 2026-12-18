@@ -559,6 +559,15 @@ export function assertivenessApplies(filters: PanelFilters): boolean {
   return filters.agents.length === 0 && filters.homologated.length === 0;
 }
 
+/**
+ * Os dados carregados dizem algo sobre homologação? Basta uma cotação com
+ * `winnerHomologated` preenchido. Sem nenhuma, o filtro "Agente homologado"
+ * some: com Sim ou Não ele zeraria a tela, porque `null` não casa.
+ */
+export function homologationKnown(rows: PanelQuotation[]): boolean {
+  return rows.some((q) => q.winnerHomologated !== null);
+}
+
 /** Com filtro de homologado o "% fechado com homologados" seria 100% ou 0%. */
 export function homologatedShareApplies(filters: PanelFilters): boolean {
   return filters.homologated.length === 0;

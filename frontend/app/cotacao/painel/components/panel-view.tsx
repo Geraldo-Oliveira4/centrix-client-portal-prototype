@@ -31,6 +31,7 @@ import {
   hasActiveFilters,
   homologatedShare,
   homologatedShareApplies,
+  homologationKnown,
   isPanelEmpty,
   isRankingActive,
   lossReasonKey,
@@ -158,6 +159,7 @@ export function PanelView({ today }: { today: string }) {
             onChange={setFilters}
             onClear={clear}
             closedCount={closed.length}
+            showHomologated={homologationKnown(allRows)}
           />
         </div>
         <ActiveFilterChips

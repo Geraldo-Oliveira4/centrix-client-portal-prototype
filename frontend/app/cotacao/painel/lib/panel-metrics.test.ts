@@ -14,6 +14,7 @@ import {
   goalApplies,
   homologatedShare,
   homologatedShareApplies,
+  homologationKnown,
   isPanelEmpty,
   setHomologatedFilter,
   isRankingActive,
@@ -1034,4 +1035,11 @@ test('base de data: fechamento é o padrão; abertura posiciona a fechada pelo p
   );
   assert.equal(bars.find((b) => b.key === '2026-10')!.count, 1);
   assert.equal(bars.find((b) => b.key === '2026-11')!.count, 1);
+});
+
+test('filtro homologado só aparece quando os dados carregados trazem a homologação', () => {
+  assert.equal(homologationKnown(homologRows()), true);
+  const unknown = homologRows().map((r) => ({ ...r, winnerHomologated: null }));
+  assert.equal(homologationKnown(unknown), false);
+  assert.equal(homologationKnown([]), false);
 });

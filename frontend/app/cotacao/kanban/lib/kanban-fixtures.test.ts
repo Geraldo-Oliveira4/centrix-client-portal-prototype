@@ -8,6 +8,7 @@ import {
 } from './kanban-fixtures.ts';
 import {
   closedWinner,
+  hasHomologationData,
   indexAgents,
   isWithinClosingRange,
   matchesHomologado,
@@ -78,4 +79,18 @@ test('data de fechamento: limites inclusivos; sem fechamento não casa com perí
   assert.equal(isWithinClosingRange(iso, '2026-12-10', '2026-12-10'), true);
   assert.equal(isWithinClosingRange(iso, '2026-12-11', ''), false);
   assert.equal(isWithinClosingRange(iso, '', '2026-12-09'), false);
+});
+
+test('filtro homologado só aparece quando algum agente carregado traz o campo', () => {
+  // Modo demonstração: todos trazem.
+  assert.equal(hasHomologationData(buildDemoFreightAgents()), true);
+  // API de hoje: nenhum traz.
+  assert.equal(hasHomologationData([{ id: 'a' }, { id: 'b' }] as never), false);
+  assert.equal(hasHomologationData([]), false);
+  assert.equal(hasHomologationData(undefined), false);
+  // Basta um, inclusive um "false".
+  assert.equal(
+    hasHomologationData([{}, { homologated: false }] as never),
+    true,
+  );
 });

@@ -17,6 +17,7 @@ import {
 import {
   addMonths,
   assertiveness,
+  homologationKnown,
   brtDay,
   formatRate,
   businessHoursBetween,
@@ -295,4 +296,8 @@ test('assertividade sobre RFQ (D036): alguma semana curta passa um pouco de 100%
     rates.some((x) => x !== null && x > 1 && x <= 1.3),
     rates.map((x) => formatRate(x)).join(' '),
   );
+});
+
+test('dados de demonstração trazem a homologação (o filtro aparece)', () => {
+  assert.equal(homologationKnown(buildPanelQuotations(TODAY)), true);
 });

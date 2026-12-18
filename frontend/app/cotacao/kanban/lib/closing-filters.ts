@@ -23,6 +23,18 @@ export const HOMOLOGADO_FILTER_OPTIONS: {
   { value: 'NAO', label: 'Não' },
 ];
 
+/**
+ * Os agentes carregados dizem algo sobre homologação? Hoje só os de
+ * demonstração trazem o campo; a API do Centrix ainda não. Sem nenhum agente
+ * com o campo, o filtro "Agente homologado" some da tela: com Sim ou Não ele
+ * esvaziaria o quadro inteiro, porque homologação desconhecida não casa.
+ */
+export function hasHomologationData(
+  agents: Pick<FreightAgent, 'homologated'>[] | undefined,
+): boolean {
+  return (agents ?? []).some((a) => typeof a.homologated === 'boolean');
+}
+
 export type AgentIndex = Map<
   string,
   Pick<FreightAgent, 'name' | 'homologated'>
