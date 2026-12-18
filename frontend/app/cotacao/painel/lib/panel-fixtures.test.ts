@@ -113,6 +113,16 @@ test('homologação: só fechada tem a marca, e ela segue a lista de agentes', (
         r.reference,
       );
   }
+  // Agente principal: o vencedor na fechada; toda cotação com RFQ tem um, e
+  // a homologação dele segue a mesma lista.
+  for (const r of rows) {
+    if (r.winnerAgent !== null) assert.equal(r.leadAgent, r.winnerAgent);
+    assert.equal(r.leadAgent !== null, r.rfqSentAt !== null, r.reference);
+    assert.equal(
+      r.leadAgentHomologated,
+      r.leadAgent === null ? null : isHomologatedAgent(r.leadAgent),
+    );
+  }
   // Os agentes do portal (Cliente Demo) são homologados.
   assert.ok(
     rows

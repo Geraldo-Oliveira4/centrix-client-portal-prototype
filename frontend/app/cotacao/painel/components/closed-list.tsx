@@ -1,11 +1,11 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { Fragment, useEffect, useMemo, useState } from 'react';
 import {
   ArrowDown,
   ArrowUp,
   ArrowUpDown,
-  ChevronRight,
+  ChevronDown,
   Search,
 } from 'lucide-react';
 import type { ClosedSortKey, PanelQuotation } from '@/types/quotation-panel';
@@ -18,7 +18,7 @@ import {
   searchClosed,
   sortClosed,
 } from '../lib/panel-metrics';
-import { QuotationSummaryDialog } from './quotation-summary-dialog';
+import { QuotationDetail } from './quotation-detail';
 
 const PAGE = 25;
 
@@ -85,7 +85,9 @@ export function ClosedList({
   rows: PanelQuotation[];
   slaHours: number;
 }) {
-  const [selected, setSelected] = useState<PanelQuotation | null>(null);
+  // Uma cotação aberta por vez, em sanfona logo abaixo da linha.
+  const [openId, setOpenId] = useState<string | null>(null);
+  const toggle = (id: string) => setOpenId((cur) => (cur === id ? null : id));
   const [query, setQuery] = useState('');
   const [sortKey, setSortKey] = useState<ClosedSortKey>('closedAt');
   const [dir, setDir] = useState<'asc' | 'desc'>('desc');
@@ -221,92 +223,138 @@ export function ClosedList({
                 </tr>
               </thead>
               <tbody>
-                {shown.map((q) => (
-                  <tr
-                    key={q.id}
-                    onClick={() => setSelected(q)}
-                    className="cursor-pointer border-b last:border-0 hover:bg-muted/30"
-                  >
-                    <td className="whitespace-nowrap px-3 py-3">
-                      <button
-                        type="button"
-                        onClick={() => setSelected(q)}
-                        aria-haspopup="dialog"
-                        className="rounded font-medium text-brand-indigo underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                {shown.map((q) => {
+                  const open = openId === q.id;
+                  return (
+                    <Fragment key={q.id}>
+                      <tr
+                        onClick={() => toggle(q.id)}
+                        className={cn(
+                          'cursor-pointer border-b hover:bg-muted/30',
+                          open && 'border-b-0 bg-muted/30',
+                        )}
                       >
-                        {q.reference}
-                      </button>
-                    </td>
-                    <td className="px-3 py-3">{q.client}</td>
-                    <td className="min-w-[8rem] px-3 py-3 text-muted-foreground">
-                      {routeLabel(q)}
-                    </td>
-                    <td className="px-3 py-3">{modalLabel(q)}</td>
-                    <td className="px-3 py-3">
-                      {q.winnerAgent ?? '—'}
-                      <NotHomologated q={q} block />
-                    </td>
-                    <td className="whitespace-nowrap px-3 py-3 text-right tabular-nums">
-                      {value(q)}
-                    </td>
-                    <td className="whitespace-nowrap px-3 py-3 text-right tabular-nums">
-                      {formatDay(q.sentToClientAt)}
-                    </td>
-                    <td className="whitespace-nowrap px-3 py-3 text-right tabular-nums">
-                      {formatDay(q.closedAt)}
-                    </td>
-                  </tr>
-                ))}
+                        <td className="whitespace-nowrap px-3 py-3">
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              toggle(q.id);
+                            }}
+                            aria-expanded={open}
+                            aria-controls={`detalhe-${q.id}`}
+                            className="inline-flex items-center gap-1.5 rounded font-medium text-brand-indigo underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                          >
+                            <ChevronDown
+                              className={cn(
+                                'h-4 w-4 shrink-0 transition-transform',
+                                open && 'rotate-180',
+                              )}
+                              aria-hidden
+                            />
+                            {q.reference}
+                          </button>
+                        </td>
+                        <td className="px-3 py-3">{q.client}</td>
+                        <td className="min-w-[8rem] px-3 py-3 text-muted-foreground">
+                          {routeLabel(q)}
+                        </td>
+                        <td className="px-3 py-3">{modalLabel(q)}</td>
+                        <td className="px-3 py-3">
+                          {q.winnerAgent ?? '—'}
+                          <NotHomologated q={q} block />
+                        </td>
+                        <td className="whitespace-nowrap px-3 py-3 text-right tabular-nums">
+                          {value(q)}
+                        </td>
+                        <td className="whitespace-nowrap px-3 py-3 text-right tabular-nums">
+                          {formatDay(q.sentToClientAt)}
+                        </td>
+                        <td className="whitespace-nowrap px-3 py-3 text-right tabular-nums">
+                          {formatDay(q.closedAt)}
+                        </td>
+                      </tr>
+                      {open ? (
+                        <tr className="border-b">
+                          <td colSpan={COLUMNS.length} className="p-0">
+                            <QuotationDetail
+                              id={`detalhe-${q.id}`}
+                              quotation={q}
+                              slaHours={slaHours}
+                            />
+                          </td>
+                        </tr>
+                      ) : null}
+                    </Fragment>
+                  );
+                })}
               </tbody>
             </table>
           </div>
 
           {/* Celular: cartões */}
           <ul className="divide-y md:hidden">
-            {shown.map((q) => (
-              <li key={q.id}>
-                <button
-                  type="button"
-                  onClick={() => setSelected(q)}
-                  aria-haspopup="dialog"
-                  className="flex w-full items-start gap-3 p-4 text-left hover:bg-muted/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
-                >
-                  <div className="min-w-0 flex-1 space-y-1">
-                    <div className="flex items-baseline justify-between gap-2">
-                      <span className="font-medium text-brand-indigo">
-                        {q.reference}
-                      </span>
-                      <span className="shrink-0 text-sm font-semibold tabular-nums">
-                        {value(q)}
-                      </span>
+            {shown.map((q) => {
+              const open = openId === q.id;
+              return (
+                <li key={q.id}>
+                  <button
+                    type="button"
+                    onClick={() => toggle(q.id)}
+                    aria-expanded={open}
+                    aria-controls={`detalhe-m-${q.id}`}
+                    className={cn(
+                      'flex w-full items-start gap-3 p-4 text-left hover:bg-muted/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring',
+                      open && 'bg-muted/30',
+                    )}
+                  >
+                    <div className="min-w-0 flex-1 space-y-1">
+                      <div className="flex items-baseline justify-between gap-2">
+                        <span className="font-medium text-brand-indigo">
+                          {q.reference}
+                        </span>
+                        <span className="shrink-0 text-sm font-semibold tabular-nums">
+                          {value(q)}
+                        </span>
+                      </div>
+                      <p className="text-sm text-foreground">{q.client}</p>
+                      <p className="break-words text-sm text-muted-foreground">
+                        {routeLabel(q)}
+                      </p>
+                      <p className="text-xs text-muted-foreground">
+                        {modalLabel(q)} ·{' '}
+                        <span className="whitespace-nowrap">
+                          {q.winnerAgent ?? '—'}
+                        </span>
+                        <NotHomologated q={q} />
+                      </p>
+                      <p className="flex flex-wrap gap-x-3 text-xs text-muted-foreground">
+                        <span className="whitespace-nowrap">
+                          Envio ao cliente {formatDay(q.sentToClientAt)}
+                        </span>
+                        <span className="whitespace-nowrap">
+                          Fechada em {formatDay(q.closedAt)}
+                        </span>
+                      </p>
                     </div>
-                    <p className="text-sm text-foreground">{q.client}</p>
-                    <p className="break-words text-sm text-muted-foreground">
-                      {routeLabel(q)}
-                    </p>
-                    <p className="text-xs text-muted-foreground">
-                      {modalLabel(q)} ·{' '}
-                      <span className="whitespace-nowrap">
-                        {q.winnerAgent ?? '—'}
-                      </span>
-                      <NotHomologated q={q} />
-                    </p>
-                    <p className="flex flex-wrap gap-x-3 text-xs text-muted-foreground">
-                      <span className="whitespace-nowrap">
-                        Envio ao cliente {formatDay(q.sentToClientAt)}
-                      </span>
-                      <span className="whitespace-nowrap">
-                        Fechada em {formatDay(q.closedAt)}
-                      </span>
-                    </p>
-                  </div>
-                  <ChevronRight
-                    className="mt-1 h-4 w-4 shrink-0 text-muted-foreground"
-                    aria-hidden
-                  />
-                </button>
-              </li>
-            ))}
+                    <ChevronDown
+                      className={cn(
+                        'mt-1 h-4 w-4 shrink-0 text-muted-foreground transition-transform',
+                        open && 'rotate-180',
+                      )}
+                      aria-hidden
+                    />
+                  </button>
+                  {open ? (
+                    <QuotationDetail
+                      id={`detalhe-m-${q.id}`}
+                      quotation={q}
+                      slaHours={slaHours}
+                    />
+                  ) : null}
+                </li>
+              );
+            })}
           </ul>
 
           {visible.length > limit ? (
@@ -321,13 +369,6 @@ export function ClosedList({
           ) : null}
         </>
       )}
-      <QuotationSummaryDialog
-        quotation={selected}
-        slaHours={slaHours}
-        onOpenChange={(open) => {
-          if (!open) setSelected(null);
-        }}
-      />
     </section>
   );
 }

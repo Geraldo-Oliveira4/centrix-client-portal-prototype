@@ -213,6 +213,25 @@ export function monthlyClosed(
 }
 
 /**
+ * As fechadas que compõem a coluna de um mês do gráfico (o detalhe ao clicar
+ * na barra). Mesma regra de `monthlyClosed`: mês tocado pelo período conta só
+ * os dias do período; mês fora dele conta inteiro.
+ */
+export function closedInMonth(
+  rows: PanelQuotation[],
+  monthKey: string,
+  period: PanelPeriod,
+  basis: ClosedDateBasis = DEFAULT_CLOSED_DATE_BASIS,
+): PanelQuotation[] {
+  const touched = monthsInPeriod(period).includes(monthKey);
+  return rows.filter((q) => {
+    const day = closedDay(q, basis);
+    if (!day || day.slice(0, 7) !== monthKey) return false;
+    return !touched || inPeriod(day, period);
+  });
+}
+
+/**
  * Meta do período: soma das metas dos meses tocados, cada mês INTEIRO (a meta
  * de dezembro é a do mês, mesmo com o período parando no dia 10). `null` se
  * nenhum desses meses tem meta.
@@ -355,9 +374,11 @@ function fieldOf(q: PanelQuotation, key: PanelFilterKey): string | null {
     case 'agents':
       return q.winnerAgent;
     case 'homologated':
-      return q.winnerHomologated === null
+      // Agente PRINCIPAL, não só o vencedor: assim o filtro recorta também RFQ,
+      // SLA e perdas, como os outros filtros (18/12/2026).
+      return q.leadAgentHomologated === null
         ? null
-        : q.winnerHomologated
+        : q.leadAgentHomologated
           ? 'SIM'
           : 'NAO';
     case 'analysts':
@@ -555,8 +576,26 @@ export function filterOptions(
   }));
 }
 
+/**
+ * Com filtro de AGENTE a assertividade é "—": ele olha o vencedor, que só
+ * existe na fechada, e a taxa daria 100%. O filtro de homologado não entra
+ * aqui: ele olha o agente principal, que toda cotação com RFQ tem, então
+ * numerador e denominador são recortados juntos.
+ */
 export function assertivenessApplies(filters: PanelFilters): boolean {
-  return filters.agents.length === 0 && filters.homologated.length === 0;
+  return filters.agents.length === 0;
+}
+
+/**
+ * Visão da assertividade que vale com os filtros de agora. Com "Agente
+ * homologado" ativo o recorte já escolheu os agentes: "Só homologados" daria o
+ * mesmo número (Sim) ou 0% (Não), então a tela usa "Todos" e esconde o seletor.
+ */
+export function effectiveAssertivenessScope(
+  scope: AssertivenessScope,
+  filters: Pick<PanelFilters, 'homologated'>,
+): AssertivenessScope {
+  return filters.homologated.length > 0 ? 'todos' : scope;
 }
 
 /**
@@ -565,12 +604,9 @@ export function assertivenessApplies(filters: PanelFilters): boolean {
  * some: com Sim ou Não ele zeraria a tela, porque `null` não casa.
  */
 export function homologationKnown(rows: PanelQuotation[]): boolean {
-  return rows.some((q) => q.winnerHomologated !== null);
-}
-
-/** Com filtro de homologado o "% fechado com homologados" seria 100% ou 0%. */
-export function homologatedShareApplies(filters: PanelFilters): boolean {
-  return filters.homologated.length === 0;
+  return rows.some(
+    (q) => q.winnerHomologated !== null || q.leadAgentHomologated !== null,
+  );
 }
 
 /**
@@ -917,6 +953,84 @@ export function sortClosed(
         : String(va).localeCompare(String(vb), 'pt-BR');
     return cmp !== 0 ? sign * cmp : a.reference.localeCompare(b.reference);
   });
+}
+
+// ---------------------------------------------------------------------------
+// Linha do tempo do detalhe (sanfona da lista e do gráfico)
+// ---------------------------------------------------------------------------
+
+export interface TimelineStep {
+  key: 'pedido' | 'rfq' | 'envio' | 'fechamento';
+  label: string;
+  /** ISO, ou `null` quando a etapa ainda não aconteceu. */
+  at: string | null;
+  /** Intervalo desde a etapa anterior, por extenso. */
+  note: string | null;
+  /** Só no envio ao cliente: dentro ou fora da meta de SLA (horas corridas). */
+  sla: 'dentro' | 'fora' | null;
+}
+
+/**
+ * As quatro datas da cotação, na ordem. Os intervalos usam as MESMAS contas
+ * dos cartões: horas úteis até a RFQ e SLA em horas corridas contra a meta.
+ */
+export function quotationTimeline(
+  q: PanelQuotation,
+  slaHours: number,
+): TimelineStep[] {
+  const rfqHours = q.rfqSentAt
+    ? businessHoursBetween(q.requestedAt, q.rfqSentAt)
+    : null;
+  const slaRun =
+    q.rfqSentAt && q.sentToClientAt
+      ? hoursBetween(q.rfqSentAt, q.sentToClientAt)
+      : null;
+  const closeDays =
+    q.sentToClientAt && q.closedAt
+      ? Math.round(hoursBetween(q.sentToClientAt, q.closedAt) / 24)
+      : null;
+  return [
+    {
+      key: 'pedido',
+      label: 'Pedido do cliente',
+      at: q.requestedAt,
+      note: null,
+      sla: null,
+    },
+    {
+      key: 'rfq',
+      label: 'RFQ aos agentes',
+      at: q.rfqSentAt,
+      note: rfqHours === null ? null : `${formatHours(rfqHours)} úteis depois`,
+      sla: null,
+    },
+    {
+      key: 'envio',
+      label: 'Enviada ao cliente',
+      at: q.sentToClientAt,
+      note: slaRun === null ? null : `${formatHours(slaRun)} corridas depois`,
+      sla: slaRun === null ? null : slaRun <= slaHours ? 'dentro' : 'fora',
+    },
+    {
+      key: 'fechamento',
+      label: 'Fechamento',
+      at: q.closedAt,
+      note:
+        closeDays === null
+          ? null
+          : closeDays <= 0
+            ? 'no mesmo dia'
+            : `${closeDays} ${closeDays === 1 ? 'dia' : 'dias'} depois`,
+      sla: null,
+    },
+  ];
+}
+
+/** "09/12 · 14h30": a data curta da linha do tempo, no horário de Brasília. */
+export function formatShortDateTime(iso: string | null): string {
+  if (!iso) return '—';
+  const full = formatDateTime(iso); // "09/12/2026 às 14h30"
+  return `${full.slice(0, 5)} · ${full.slice(-5)}`;
 }
 
 // ---------------------------------------------------------------------------

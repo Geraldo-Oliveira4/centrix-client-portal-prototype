@@ -1,25 +1,34 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   Bar,
   CartesianGrid,
   Cell,
   ComposedChart,
+  LabelList,
+  Line,
   ResponsiveContainer,
   Tooltip,
   XAxis,
   YAxis,
 } from 'recharts';
 import { Pencil } from 'lucide-react';
-import type { MonthBar, MonthlyGoals } from '@/types/quotation-panel';
+import type {
+  MonthBar,
+  MonthlyGoals,
+  PanelQuotation,
+} from '@/types/quotation-panel';
 import { Button } from '@/components/ui';
 import { GoalsDialog } from './goals-dialog';
+import { MonthDetail } from './month-detail';
 
-// Uma série (fechadas por mês) em índigo, cor de marca para dado. Meses fora do
-// período ficam esmaecidos: são contexto, não o recorte. A meta é uma marca
-// horizontal sobre cada coluna, em laranja (acento, área pequena), desenhada por
-// uma segunda Bar sobreposta (`barGap="-100%"`) que só pinta o topo.
+// Uma série (fechadas por mês) em índigo, cor de marca para dado, com o número
+// em cima de cada coluna. Meses fora do período ficam esmaecidos: são contexto,
+// não o recorte. A meta é UMA linha tracejada contínua em laranja (acento, área
+// pequena), ligando as metas dos meses, com o valor escrito no fim, à direita
+// (18/12/2026). Substituiu a marca curta sobre cada coluna, que ficou difícil
+// de ler. Clicar numa coluna abre o detalhe do mês logo abaixo, em sanfona.
 
 const MONTH_NAMES: Record<string, string> = {
   jan: 'Janeiro',
@@ -36,7 +45,7 @@ const MONTH_NAMES: Record<string, string> = {
   dez: 'Dezembro',
 };
 
-function monthName(bar: MonthBar): string {
+export function monthName(bar: MonthBar): string {
   const [m, yy] = bar.label.split('/');
   const name = MONTH_NAMES[m] ?? m;
   return yy ? `${name} de 20${yy}` : `${name} de ${bar.key.slice(0, 4)}`;
@@ -71,27 +80,57 @@ function ChartTooltip({
   );
 }
 
-interface GoalShapeProps {
-  x?: number;
-  y?: number;
-  width?: number;
-  payload?: MonthBar & { goalValue: number };
+/** Número em cima da coluna; mês futuro não tem número. */
+function CountLabel(props: {
+  x?: number | string;
+  y?: number | string;
+  width?: number | string;
+  value?: number | string;
+  index?: number;
+  data: Array<MonthBar>;
+}) {
+  const { x = 0, y = 0, width = 0, value, index = 0, data } = props;
+  const bar = data[index];
+  if (!bar || bar.future) return null;
+  return (
+    <text
+      x={Number(x) + Number(width) / 2}
+      y={Number(y) - 6}
+      textAnchor="middle"
+      fontSize={11}
+      fontWeight={600}
+      fill="hsl(var(--foreground))"
+      fillOpacity={bar.inPeriod ? 1 : 0.45}
+      stroke="hsl(var(--card))"
+      strokeWidth={3}
+      paintOrder="stroke"
+    >
+      {value}
+    </text>
+  );
 }
 
-function GoalMark({ x = 0, y = 0, width = 0, payload }: GoalShapeProps) {
-  if (!payload || payload.goal === null || payload.goalValue === 0) return null;
-  const pad = Math.max(0, width * 0.08);
+/** "Meta 40" no fim da linha, à direita do último mês com meta. */
+function GoalEndLabel(props: {
+  x?: number | string;
+  y?: number | string;
+  value?: number | string;
+  index?: number;
+  lastIndex: number;
+}) {
+  const { x = 0, y = 0, value, index, lastIndex } = props;
+  if (index !== lastIndex || value === null || value === undefined) return null;
   return (
-    <line
-      x1={x - pad}
-      x2={x + width + pad}
-      y1={y}
-      y2={y}
-      stroke="hsl(var(--orange))"
-      strokeWidth={3}
-      strokeLinecap="round"
-      opacity={payload.inPeriod ? 1 : 0.45}
-    />
+    <text
+      x={Number(x) + 10}
+      y={Number(y)}
+      dy={4}
+      fontSize={12}
+      fontWeight={600}
+      fill="hsl(var(--foreground))"
+    >
+      Meta {value}
+    </text>
   );
 }
 
@@ -105,6 +144,9 @@ interface Props {
   today: string;
   /** Com filtro ativo a meta (da operação inteira) sai do gráfico. */
   goalApplies: boolean;
+  /** As fechadas de um mês, com os filtros e a base de data de agora. */
+  monthRows: (monthKey: string) => PanelQuotation[];
+  slaHours: number;
 }
 
 export function MonthlyChart({
@@ -115,14 +157,39 @@ export function MonthlyChart({
   onSaveGoals,
   onResetGoals,
   goalApplies,
+  monthRows,
+  slaHours,
 }: Props) {
   const [editing, setEditing] = useState(false);
+  const [selectedKey, setSelectedKey] = useState<string | null>(null);
+  // Abaixo de ~560px os doze rótulos "jan", "fev"... se encavalam: o eixo
+  // passa a mostrar a inicial do mês (o nome inteiro segue no tooltip).
+  const plotRef = useRef<HTMLDivElement>(null);
+  const [narrow, setNarrow] = useState(false);
+  useEffect(() => {
+    const el = plotRef.current;
+    if (!el) return;
+    const ro = new ResizeObserver(([entry]) =>
+      setNarrow(entry.contentRect.width < 560),
+    );
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
   const data = bars.map((b) => ({
     ...b,
-    goalValue: goalApplies ? (b.goal ?? 0) : 0,
+    goalValue: goalApplies ? b.goal : null,
     showGoal: goalApplies,
   }));
   const hasOutside = bars.some((b) => !b.inPeriod);
+  let lastGoalIndex = -1;
+  data.forEach((d, i) => {
+    if (d.goalValue !== null) lastGoalIndex = i;
+  });
+  const showGoalLine = goalApplies && lastGoalIndex >= 0;
+  const selected = bars.find((b) => b.key === selectedKey) ?? null;
+  // Clicar de novo na coluna aberta fecha o detalhe.
+  const select = (key: string) =>
+    setSelectedKey((cur) => (cur === key ? null : key));
 
   return (
     <section className="rounded-xl border bg-card p-5 shadow-sm">
@@ -148,13 +215,23 @@ export function MonthlyChart({
         </Button>
       </div>
 
-      <div className="h-72 w-full">
+      <div ref={plotRef} className="h-72 w-full">
         <ResponsiveContainer width="100%" height="100%">
           <ComposedChart
             data={data}
-            margin={{ top: 12, right: 4, bottom: 0, left: 0 }}
-            barGap="-100%"
+            margin={{
+              top: 20,
+              right: showGoalLine ? 60 : 4,
+              bottom: 0,
+              left: 0,
+            }}
             barCategoryGap="22%"
+            onClick={(state) => {
+              const i = state?.activeTooltipIndex;
+              if (typeof i === 'number' && data[i] && !data[i].future)
+                select(data[i].key);
+            }}
+            className="cursor-pointer"
           >
             <CartesianGrid
               vertical={false}
@@ -166,6 +243,11 @@ export function MonthlyChart({
               tickLine={false}
               axisLine={false}
               interval={0}
+              tickFormatter={(label: string) =>
+                narrow && bars.length > 6
+                  ? label.charAt(0).toUpperCase()
+                  : label
+              }
               tick={{ fill: 'hsl(var(--muted-foreground))', fontSize: 11 }}
             />
             <YAxis
@@ -190,15 +272,37 @@ export function MonthlyChart({
                   key={b.key}
                   fill="hsl(var(--indigo))"
                   fillOpacity={b.inPeriod ? 1 : 0.22}
+                  stroke={
+                    b.key === selectedKey ? 'hsl(var(--foreground))' : 'none'
+                  }
+                  strokeWidth={b.key === selectedKey ? 2 : 0}
                 />
               ))}
+              <LabelList
+                dataKey="count"
+                content={(p) => <CountLabel {...p} data={bars} />}
+              />
             </Bar>
-            <Bar
-              dataKey="goalValue"
-              maxBarSize={44}
-              isAnimationActive={false}
-              shape={<GoalMark />}
-            />
+            {showGoalLine ? (
+              <Line
+                dataKey="goalValue"
+                type="linear"
+                stroke="hsl(var(--orange))"
+                strokeWidth={2}
+                strokeDasharray="6 4"
+                dot={false}
+                activeDot={false}
+                connectNulls={false}
+                isAnimationActive={false}
+              >
+                <LabelList
+                  dataKey="goalValue"
+                  content={(p) => (
+                    <GoalEndLabel {...p} lastIndex={lastGoalIndex} />
+                  )}
+                />
+              </Line>
+            ) : null}
           </ComposedChart>
         </ResponsiveContainer>
       </div>
@@ -220,16 +324,50 @@ export function MonthlyChart({
             Fora do período (contexto)
           </li>
         ) : null}
-        {goalApplies ? (
+        {showGoalLine ? (
           <li className="flex items-center gap-1.5">
             <span
-              className="h-[3px] w-3.5 rounded-full bg-brand-orange"
+              className="w-5 border-t-2 border-dashed border-brand-orange"
               aria-hidden
             />
-            Meta do mês
+            Meta mensal
           </li>
         ) : null}
+        <li className="sm:ml-auto">
+          <label className="inline-flex items-center gap-1.5">
+            Detalhar mês
+            <select
+              value={selectedKey ?? ''}
+              onChange={(e) => setSelectedKey(e.target.value || null)}
+              className="rounded border bg-card px-1.5 py-0.5 text-xs text-foreground"
+            >
+              <option value="">—</option>
+              {bars
+                .filter((b) => !b.future)
+                .map((b) => (
+                  <option key={b.key} value={b.key}>
+                    {monthName(b)}
+                  </option>
+                ))}
+            </select>
+          </label>
+        </li>
       </ul>
+      <p className="mt-1 text-xs text-muted-foreground">
+        Clique numa coluna para ver, logo abaixo, as cotações fechadas daquele
+        mês.
+      </p>
+
+      {selected ? (
+        <MonthDetail
+          bar={selected}
+          title={monthName(selected)}
+          rows={monthRows(selected.key)}
+          goalApplies={goalApplies}
+          slaHours={slaHours}
+          onClose={() => setSelectedKey(null)}
+        />
+      ) : null}
 
       <GoalsDialog
         open={editing}

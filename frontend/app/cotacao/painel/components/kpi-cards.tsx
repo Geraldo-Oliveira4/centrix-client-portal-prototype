@@ -25,6 +25,7 @@ import {
 import { cn } from '@/lib/utils';
 import {
   assertivenessView,
+  effectiveAssertivenessScope,
   HOMOLOGATION_MISSING_NOTE,
   formatHours,
   formatRate,
@@ -149,8 +150,8 @@ interface Props {
   homologatedShare: HomologatedShare;
   /** Os dados carregados trazem a homologação? Sem ela, os dois cartões dela dão "—". */
   homologationKnown: boolean;
-  /** Com filtro de homologado a fatia seria 100% ou 0% por construção. */
-  homologatedShareApplies: boolean;
+  /** Valor do filtro "Agente homologado" (`null` = Todos). */
+  homologatedFilter: string | null;
   /** Data que posiciona as fechadas no período (só muda o texto de apoio). */
   basis: ClosedDateBasis;
 }
@@ -167,11 +168,22 @@ export function KpiCards({
   assertivenessApplies,
   homologatedShare,
   homologationKnown,
-  homologatedShareApplies,
+  homologatedFilter,
   basis,
 }: Props) {
-  const [scope, setScope] = useState<AssertivenessScope>('homologados');
+  const [chosenScope, setScope] = useState<AssertivenessScope>('homologados');
+  // Com o filtro de homologado o recorte já escolheu os agentes: vale "Todos".
+  const scope = effectiveAssertivenessScope(chosenScope, {
+    homologated: homologatedFilter ? [homologatedFilter] : [],
+  });
+  const scopeLocked = homologatedFilter !== null;
   const view = assertivenessView(assertiveness, scope, homologationKnown);
+  const filterNote =
+    homologatedFilter === 'SIM'
+      ? 'Recorte: só agente homologado.'
+      : homologatedFilter === 'NAO'
+        ? 'Recorte: só agente não homologado.'
+        : null;
   const progress = attainment === null ? 0 : Math.min(attainment, 1);
   const hit = attainment !== null && attainment >= 1;
 
@@ -195,9 +207,7 @@ export function KpiCards({
         <Kpi
           label="% fechado com homologados"
           icon={BadgeCheck}
-          value={
-            homologatedShareApplies ? formatRate(homologatedShare.rate) : '—'
-          }
+          value={formatRate(homologatedShare.rate)}
           info={
             <InfoTip label="Como o % fechado com homologados é calculado">
               Cotações fechadas no período com agente vencedor homologado ÷
@@ -207,9 +217,7 @@ export function KpiCards({
           }
         >
           <p>
-            {!homologatedShareApplies ? (
-              'Não se aplica com filtro de agente homologado: daria 100% ou 0%.'
-            ) : !homologatedShare.known ? (
+            {!homologatedShare.known ? (
               HOMOLOGATION_MISSING_NOTE
             ) : homologatedShare.closed === 0 ? (
               'Nenhuma cotação fechada no período'
@@ -222,6 +230,9 @@ export function KpiCards({
               </>
             )}
           </p>
+          {filterNote && homologatedShare.known ? (
+            <p className="text-xs">{filterNote}</p>
+          ) : null}
         </Kpi>
 
         <Kpi
@@ -275,7 +286,7 @@ export function KpiCards({
           icon={TrendingUp}
           value={assertivenessApplies ? formatRate(view.rate) : '—'}
           control={
-            assertivenessApplies ? (
+            assertivenessApplies && !scopeLocked ? (
               <ScopeToggle value={scope} onChange={setScope} />
             ) : null
           }
@@ -295,13 +306,18 @@ export function KpiCards({
         >
           <p>
             {!assertivenessApplies
-              ? 'Não se aplica com filtro de agente ou de homologado: o agente vencedor só existe nas cotações fechadas.'
+              ? 'Não se aplica com filtro de agente: o agente vencedor só existe nas cotações fechadas.'
               : view.missingHomologation
                 ? HOMOLOGATION_MISSING_NOTE
                 : assertiveness.rfqSent === 0
                   ? 'Nenhuma cotação com RFQ enviada no período'
                   : `${view.closed} ${scope === 'homologados' ? 'fechadas com agente homologado' : 'fechadas'} de ${assertiveness.rfqSent} com RFQ enviada`}
           </p>
+          {assertivenessApplies && filterNote ? (
+            <p className="text-xs">
+              {filterNote} RFQs e fechadas pelo agente principal da cotação.
+            </p>
+          ) : null}
           {assertivenessApplies && view.rate !== null && view.rate > 1 ? (
             <p className="text-xs">
               Pode passar de 100% em períodos curtos: fechamentos e RFQs contam

@@ -36,6 +36,11 @@
 //     fechamento/desfecho e nunca hoje nem no futuro;
 //   - agente homologado: pela lista única `lib/demo-freight-agents.ts` (quatro
 //     de doze agentes, ~1/3; os três do portal estão entre eles — 18/12/2026);
+//   - agente principal (`leadAgent`, 18/12/2026): o vencedor na fechada e, nas
+//     outras com RFQ, o agente já sorteado (o da melhor proposta). Nas offline,
+//     a `best_proposal` quando há, senão um dos três agentes do portal pelo
+//     hash. É o que deixa o filtro "Agente homologado" valer para RFQ, SLA e
+//     perdas, e não só para as fechadas;
 //   - motivo de não fechamento: um dos `PANEL_LOSS_REASONS`, pelo hash (uma
 //     parte fica sem motivo registrado, de propósito). Nas cotações offline,
 //     o `decline_reason` que o cliente escolheu no portal, traduzido.
@@ -262,6 +267,12 @@ function lostAfter(reference: string, sent: string, today: string): string {
   return new Date(cap) > new Date(sent) ? cap : sent;
 }
 
+/**
+ * Cotação do Cliente Demo com RFQ e sem proposta no payload: o agente principal
+ * sai pelo hash entre os três agentes do portal (todos homologados).
+ */
+const PORTAL_LEAD_AGENTS = ['Alpha Cargo', 'Gamma Logistics', 'Delta Freight'];
+
 const SENT_STATES: QuotationState[] = [
   'ENVIADA_CLIENTE',
   'APROVADA_PELO_CLIENTE',
@@ -285,6 +296,13 @@ export function fromPortalQuotation(
       ? sentToClient(q.reference, rfqSentAt, today, closedAt ?? declinedAt)
       : null;
   const winnerName = winner?.agent?.name ?? null;
+  const leadAgent = rfqSentAt
+    ? (winnerName ??
+      q.best_proposal?.agent?.name ??
+      PORTAL_LEAD_AGENTS[
+        hash(q.reference + ':agente') % PORTAL_LEAD_AGENTS.length
+      ])
+    : null;
   const lost = q.state === 'DECLINADA' && sentAt !== null;
   return {
     id: q.id,
@@ -301,6 +319,8 @@ export function fromPortalQuotation(
     closedAt,
     winnerAgent: winnerName,
     winnerHomologated: winnerName ? isHomologated(winnerName) : null,
+    leadAgent,
+    leadAgentHomologated: leadAgent ? isHomologated(leadAgent) : null,
     valueBrl: winner?.total_brl ?? null,
     lostAt: lost
       ? (declinedAt ?? lostAfter(q.reference, sentAt!, today))
@@ -631,6 +651,9 @@ export function buildGeneratedQuotations(today: string): PanelQuotation[] {
         closedAt,
         winnerAgent: closed ? agent : null,
         winnerHomologated: closed ? isHomologated(agent) : null,
+        // O agente já sorteado é o da melhor proposta; na fechada, o vencedor.
+        leadAgent: rfqSentAt ? agent : null,
+        leadAgentHomologated: rfqSentAt ? isHomologated(agent) : null,
         lostAt,
         lossReason: lostAt ? lossReasonFor(reference) : null,
         valueBrl: closed ? value : null,

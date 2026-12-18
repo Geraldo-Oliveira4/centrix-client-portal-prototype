@@ -29,8 +29,8 @@ import {
   filterOptions,
   goalApplies,
   hasActiveFilters,
+  closedInMonth,
   homologatedShare,
-  homologatedShareApplies,
   homologationKnown,
   isPanelEmpty,
   isRankingActive,
@@ -157,7 +157,6 @@ export function PanelView({ today }: { today: string }) {
             filters={filters}
             options={options}
             onToggle={toggle}
-            onChange={setFilters}
             onClear={clear}
             closedCount={closed.length}
             showHomologated={known}
@@ -183,7 +182,7 @@ export function PanelView({ today }: { today: string }) {
             assertiveness={assert}
             homologatedShare={share}
             homologationKnown={known}
-            homologatedShareApplies={homologatedShareApplies(filters)}
+            homologatedFilter={filters.homologated[0] ?? null}
             basis={basis}
             sla={sla}
             slaHours={slaHours}
@@ -199,6 +198,8 @@ export function PanelView({ today }: { today: string }) {
             onResetGoals={resetGoals}
             today={today}
             goalApplies={goalApplies(filters)}
+            monthRows={(key) => closedInMonth(rows, key, period, basis)}
+            slaHours={slaHours}
           />
 
           <section aria-label="Rankings do período" className="space-y-2">
@@ -262,7 +263,7 @@ export function PanelView({ today }: { today: string }) {
                 total={lost.length}
                 missingLabel="sem motivo registrado"
                 emptyLabel={
-                  filters.agents.length > 0 || filters.homologated.length > 0
+                  filters.agents.length > 0
                     ? 'Não se aplica com filtro de agente: cotação que não fechou não tem agente vencedor.'
                     : 'Nenhuma cotação enviada ao cliente deixou de fechar no período.'
                 }
