@@ -80,33 +80,51 @@ function ChartTooltip({
   );
 }
 
-/** Número em cima da coluna; mês futuro não tem número. */
+/**
+ * Número em cima da coluna, sobre uma placa da cor do fundo do cartão: quando
+ * a coluna termina perto da meta, a linha tracejada passa ATRÁS do número em
+ * vez de riscá-lo. Só funciona porque estes rótulos são desenhados depois da
+ * linha (ver a série `count` invisível no gráfico). Mês futuro não tem número.
+ * `x`/`y` são o ponto da série no centro da coluna, no topo dela.
+ */
 function CountLabel(props: {
   x?: number | string;
   y?: number | string;
-  width?: number | string;
   value?: number | string;
   index?: number;
   data: Array<MonthBar>;
 }) {
-  const { x = 0, y = 0, width = 0, value, index = 0, data } = props;
+  const { x = 0, y = 0, value, index = 0, data } = props;
   const bar = data[index];
-  if (!bar || bar.future) return null;
+  if (!bar || bar.future || value === undefined) return null;
+  const text = String(value);
+  // Largura estimada para 11px semibold (algarismos ~6,6px) + respiro.
+  const w = text.length * 6.6 + 8;
+  const h = 15;
+  const cx = Number(x);
+  const baseline = Number(y) - 7;
   return (
-    <text
-      x={Number(x) + Number(width) / 2}
-      y={Number(y) - 6}
-      textAnchor="middle"
-      fontSize={11}
-      fontWeight={600}
-      fill="hsl(var(--foreground))"
-      fillOpacity={bar.inPeriod ? 1 : 0.45}
-      stroke="hsl(var(--card))"
-      strokeWidth={3}
-      paintOrder="stroke"
-    >
-      {value}
-    </text>
+    <g>
+      <rect
+        x={cx - w / 2}
+        y={baseline - 11}
+        width={w}
+        height={h}
+        rx={3}
+        fill="hsl(var(--card))"
+      />
+      <text
+        x={cx}
+        y={baseline}
+        textAnchor="middle"
+        fontSize={11}
+        fontWeight={600}
+        fill="hsl(var(--foreground))"
+        fillOpacity={bar.inPeriod ? 1 : 0.45}
+      >
+        {text}
+      </text>
+    </g>
   );
 }
 
@@ -278,10 +296,6 @@ export function MonthlyChart({
                   strokeWidth={b.key === selectedKey ? 2 : 0}
                 />
               ))}
-              <LabelList
-                dataKey="count"
-                content={(p) => <CountLabel {...p} data={bars} />}
-              />
             </Bar>
             {showGoalLine ? (
               <Line
@@ -303,6 +317,23 @@ export function MonthlyChart({
                 />
               </Line>
             ) : null}
+            {/* Rótulos das colunas DEPOIS da meta, para ficarem por cima da
+                linha. Série invisível com os mesmos valores das colunas: o
+                ponto dela é o centro do topo de cada coluna. */}
+            <Line
+              dataKey="count"
+              stroke="none"
+              dot={false}
+              activeDot={false}
+              legendType="none"
+              tooltipType="none"
+              isAnimationActive={false}
+            >
+              <LabelList
+                dataKey="count"
+                content={(p) => <CountLabel {...p} data={bars} />}
+              />
+            </Line>
           </ComposedChart>
         </ResponsiveContainer>
       </div>
